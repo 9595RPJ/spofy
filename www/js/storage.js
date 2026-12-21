@@ -205,11 +205,12 @@ class StorageEngine {
     if (!this.config.supabaseUrl || !this.config.supabaseAnonKey) return;
     try {
       const cleanUrl = this.config.supabaseUrl.replace(/\/$/, '');
+      const authToken = (window.adminAuth && window.adminAuth.getAccessToken()) || this.config.supabaseAnonKey;
       await fetch(`${cleanUrl}/rest/v1/tracks`, {
         method: 'POST',
         headers: {
           apikey: this.config.supabaseAnonKey,
-          Authorization: `Bearer ${this.config.supabaseAnonKey}`,
+          Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
           Prefer: 'resolution=merge-duplicates'
         },
