@@ -73,7 +73,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .home-hero-left {
@@ -127,7 +127,7 @@
 
 /* ==================== SECTION HEADERS ==================== */
 .home-section {
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .home-sec-head {
@@ -135,7 +135,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .home-sec-title {
@@ -296,7 +296,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 9px;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .qa-pill-btn {
