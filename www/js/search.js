@@ -832,8 +832,7 @@
       if (bulbyStage) {
         bulbyStage.addEventListener('click', () => {
           if (this.bulby) this.bulby.triggerTapReaction();
-          const chatModal = document.getElementById('bulby-chat-modal');
-          if (chatModal) chatModal.classList.add('open');
+          if (this.app.bulbyChat) this.app.bulbyChat.open();
         });
       }
 
