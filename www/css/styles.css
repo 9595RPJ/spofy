@@ -39,6 +39,7 @@ html, body {
   position: relative;
   width: 100%;
   max-width: 440px;
+  height: 100vh;
   height: 100dvh;
   margin: 0 auto;
   background: radial-gradient(circle at 50% 0%, #154c40 0%, var(--bg-forest) 55%, var(--bg-forest-deep) 100%);
@@ -77,127 +78,7 @@ html, body {
   }
 }
 
-/* ==================== SPLASH / WELCOME OVERLAY ==================== */
-.splash-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 90;
-  background: radial-gradient(circle at 50% 25%, #165143 0%, #0B2E28 65%, #07201B 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 46px 28px 38px 28px;
-  text-align: center;
-  transition: opacity 0.35s ease, transform 0.35s ease;
-}
-
-.splash-overlay.hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(1.04);
-}
-
-.spofy-wave-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  margin-bottom: 8px;
-}
-
-.spofy-wave-logo span {
-  display: inline-block;
-  width: 5px;
-  border-radius: 99px;
-  background: var(--accent-lime);
-}
-
-.spofy-brand-title {
-  font-size: 46px;
-  font-weight: 900;
-  letter-spacing: -1px;
-  color: #fff;
-  line-height: 1;
-}
-
-.spofy-brand-sub {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2.5px;
-  color: var(--accent-cream);
-  margin-top: 8px;
-  text-transform: uppercase;
-}
-
-.splash-mascot-wrap {
-  position: relative;
-  margin: 10px 0;
-}
-
-.splash-mascot-img {
-  width: 210px;
-  height: 210px;
-  object-fit: contain;
-  border-radius: 36px;
-  filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.55));
-  animation: floatBulby 3.2s ease-in-out infinite;
-}
-
-@keyframes floatBulby {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-7px); }
-}
-
-.splash-speech {
-  background: #EFFBF2;
-  color: #0B2E28;
-  padding: 12px 16px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 700;
-  max-width: 280px;
-  box-shadow: 0 10px 24px rgba(0,0,0,0.35);
-  margin-bottom: 8px;
-  line-height: 1.35;
-}
-
-.splash-speech b {
-  color: #138857;
-}
-
-.btn-lime-start {
-  width: 100%;
-  max-width: 250px;
-  background: linear-gradient(90deg, #B8F171 0%, #8CE063 100%);
-  color: #0B2E28;
-  border: none;
-  border-radius: 999px;
-  padding: 15px 24px;
-  font-size: 17px;
-  font-weight: 900;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  box-shadow: 0 8px 24px rgba(169, 232, 108, 0.35);
-  transition: transform 0.15s;
-}
-
-.btn-lime-start:active {
-  transform: scale(0.97);
-}
-
-.splash-login-link {
-  margin-top: 12px;
-  background: none;
-  border: none;
-  color: var(--accent-cream);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
+/* Splash styles moved to scoped css/welcome.css */
 
 /* ==================== MAIN SCROLLABLE AREA ==================== */
 .screen-container {
