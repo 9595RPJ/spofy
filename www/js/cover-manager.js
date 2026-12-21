@@ -114,12 +114,17 @@
         const sep = src.includes('?') ? '&' : '?';
         setTimeout(() => {
           this.src = `${src}${sep}_r=${Date.now()}`;
-        }, 700);
+        }, 400);
         return;
       }
       this.onerror = null;
       this.src = PLACEHOLDER_SVG;
     };
+
+    // If image already failed before error handler attached, immediately show neutral placeholder
+    if (imgEl.complete && imgEl.naturalWidth === 0) {
+      imgEl.src = PLACEHOLDER_SVG;
+    }
   }
 
   function clearMemoryBlobs() {
