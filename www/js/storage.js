@@ -107,6 +107,29 @@ class StorageEngine {
     });
   }
 
+  async getOfflineStorageStats() {
+    if (!this.db) return { count: 0, totalBytes: 0 };
+    return new Promise((resolve) => {
+      let count = 0;
+      let totalBytes = 0;
+      const tx = this.db.transaction('blobs', 'readonly');
+      const req = tx.objectStore('blobs').openCursor();
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          count++;
+          if (cursor.value && cursor.value.blob && cursor.value.blob.size) {
+            totalBytes += cursor.value.blob.size;
+          }
+          cursor.continue();
+        } else {
+          resolve({ count, totalBytes });
+        }
+      };
+      req.onerror = () => resolve({ count: 0, totalBytes: 0 });
+    });
+  }
+
   // Upload file to active Cloud Provider (Supabase Storage or Cloudinary) + optional local cache
   async uploadFile(file, folder = 'tracks') {
     const fileId = `${folder}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
