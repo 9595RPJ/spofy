@@ -96,12 +96,15 @@
   align-items: center;
   gap: 5px;
   margin-top: 4px;
-  padding: 2px 9px;
+  padding: 3px 10px;
+  border: none;
   border-radius: 99px;
   background: rgba(197, 245, 66, 0.16);
   color: #C5F542;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 800;
+  cursor: pointer;
 }
 
 .fp-timer-chip.visible {
@@ -117,7 +120,7 @@
   margin: auto;
   border-radius: 26px;
   overflow: hidden;
-  background: #083329;
+  background: radial-gradient(circle at 55% 40%, #177557 0%, #0B4739 55%, #052A22 100%);
   box-shadow: 0 22px 46px rgba(0, 12, 10, 0.55);
   transition: transform 280ms ease;
   cursor: pointer;
