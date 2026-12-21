@@ -1252,43 +1252,37 @@ class SpofyApp {
       }
     });
 
-    // Secret 5-tap on Bulby avatar to unlock Editor Mode with PIN 1234
-    // Single tap opens assistant cleanly; 2+ rapid taps suppress assistant so 5 taps open #pin-modal reliably
+    // Secret 5 consecutive taps within 3 seconds on Bulby avatar -> opens Admin NIP Login (NEVER auto-grants admin!)
     let singleTapChatTimer = null;
+    let tapTimestamps = [];
     const handleBulbyAvatarTap = () => {
       if (this.homeController && this.homeController.bulby) {
         this.homeController.bulby.triggerTapReaction();
       }
-      this.avatarTapCount++;
+      const now = Date.now();
+      tapTimestamps = tapTimestamps.filter((ts) => now - ts <= 3000);
+      tapTimestamps.push(now);
 
       // Cancel single-tap assistant opening as soon as a 2nd tap arrives
-      if (this.avatarTapCount >= 2 && singleTapChatTimer) {
+      if (tapTimestamps.length >= 2 && singleTapChatTimer) {
         clearTimeout(singleTapChatTimer);
         singleTapChatTimer = null;
       }
 
-      // Reset multi-tap counter only after 2.2s of inactivity
-      clearTimeout(this.avatarTapTimer);
-      this.avatarTapTimer = setTimeout(() => {
-        this.avatarTapCount = 0;
-      }, 2200);
-
-      if (this.avatarTapCount === 1) {
+      if (tapTimestamps.length === 1) {
         singleTapChatTimer = setTimeout(() => {
           singleTapChatTimer = null;
-          if (this.avatarTapCount === 1) {
-            this.avatarTapCount = 0;
+          if (tapTimestamps.length === 1) {
+            tapTimestamps = [];
             openBulbyChat();
           }
-        }, 720);
-      } else if (this.avatarTapCount >= 5) {
-        clearTimeout(this.avatarTapTimer);
+        }, 620);
+      } else if (tapTimestamps.length >= 5) {
         if (singleTapChatTimer) {
           clearTimeout(singleTapChatTimer);
           singleTapChatTimer = null;
         }
-        this.avatarTapCount = 0;
-        // 5 consecutive taps ONLY open server-backed Admin Authentication (never auto-grants admin!)
+        tapTimestamps = [];
         if (this.adminController) {
           this.adminController.requestAdminAccess();
         }
