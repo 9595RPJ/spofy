@@ -1,0 +1,169 @@
+/* Spofy Phase 2 – Reusable Animated Bulby Component (Frameless, Scoped) */
+
+.bulby-stage {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* Subtle emerald ambient radial glow behind Bulby (matches Phase 2 reference) */
+.bulby-stage::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 52% 54%, rgba(31, 182, 120, 0.28) 0%, rgba(169, 232, 108, 0.1) 42%, transparent 72%);
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  z-index: 0;
+}
+
+.bulby-stage.is-playing::before {
+  opacity: 1;
+  transform: scale(1.08);
+  background: radial-gradient(circle at 52% 54%, rgba(169, 232, 108, 0.34) 0%, rgba(31, 182, 120, 0.16) 46%, transparent 74%);
+}
+
+.bulby-stage.is-listening::before {
+  opacity: 1;
+  animation: baGlowPulse 1.3s ease-in-out infinite;
+}
+
+.bulby-stage.is-tapped {
+  transform: scale(0.95);
+  transition: transform 0.12s ease;
+}
+
+.bulby-svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+
+/* Floating SVG overlays: musical notes, hearts, Zzz, sound waves */
+.ba-fx-layer {
+  pointer-events: none;
+}
+
+.ba-note,
+.ba-heart,
+.ba-zzz,
+.ba-wave {
+  opacity: 0;
+}
+
+/* Playing music notes */
+.bulby-stage.is-playing .ba-note-1 {
+  animation: baFloatUp 2.2s ease-in-out infinite;
+}
+.bulby-stage.is-playing .ba-note-2 {
+  animation: baFloatUp 2.2s ease-in-out 0.9s infinite;
+}
+
+/* Playing S-ring headphone glow pulse */
+.bulby-stage.is-playing .ba-s-letter {
+  animation: baSPulse 1.1s ease-in-out infinite;
+}
+
+/* Favorite hearts burst (~1.5s) */
+.bulby-stage.is-favorite .ba-heart-1 {
+  animation: baHeartPop 1.45s ease-out forwards;
+}
+.bulby-stage.is-favorite .ba-heart-2 {
+  animation: baHeartPop 1.45s ease-out 0.2s forwards;
+}
+
+/* Listening sound waves */
+.bulby-stage.is-listening .ba-wave-1 {
+  animation: baWaveExpand 1.4s ease-out infinite;
+}
+.bulby-stage.is-listening .ba-wave-2 {
+  animation: baWaveExpand 1.4s ease-out 0.45s infinite;
+}
+
+/* Sleep Zzz */
+.bulby-stage.is-sleeping .ba-zzz-1 {
+  animation: baZzzFloat 2.6s ease-in-out infinite;
+}
+.bulby-stage.is-sleeping .ba-zzz-2 {
+  animation: baZzzFloat 2.6s ease-in-out 1.1s infinite;
+}
+
+/* Compact mini Bulby variant for "Bulby te recomienda" section */
+.bulby-mini-wrap {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bulby-mini-wrap .bulby-svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes baGlowPulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.14); opacity: 1; }
+}
+
+@keyframes baFloatUp {
+  0% { opacity: 0; transform: translate(0px, 16px) scale(0.75); }
+  25% { opacity: 0.95; }
+  80% { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(14px, -46px) scale(1.05); }
+}
+
+@keyframes baHeartPop {
+  0% { opacity: 0; transform: translate(0px, 10px) scale(0.5); }
+  22% { opacity: 1; transform: translate(-4px, -16px) scale(1.1); }
+  75% { opacity: 0.9; transform: translate(4px, -42px) scale(1); }
+  100% { opacity: 0; transform: translate(8px, -58px) scale(0.8); }
+}
+
+@keyframes baWaveExpand {
+  0% { opacity: 0.9; transform: scale(0.82); }
+  100% { opacity: 0; transform: scale(1.22); }
+}
+
+@keyframes baZzzFloat {
+  0% { opacity: 0; transform: translate(0px, 10px) scale(0.7); }
+  30% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(18px, -42px) scale(1.08); }
+}
+
+@keyframes baSPulse {
+  0%, 100% { filter: drop-shadow(0 0 0px rgba(197, 245, 66, 0.3)); }
+  50% { filter: drop-shadow(0 0 10px rgba(197, 245, 66, 0.95)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulby-stage::before,
+  .ba-note,
+  .ba-heart,
+  .ba-zzz,
+  .ba-wave,
+  .ba-s-letter {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .bulby-stage {
+    width: 126px;
+    height: 126px;
+  }
+}
