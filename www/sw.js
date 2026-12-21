@@ -3,7 +3,7 @@
 // and use Network-First so updates pushed to GitHub appear immediately when online
 // while remaining 100% functional offline. Never touches IndexedDB user data.
 
-const CACHE_NAME = 'spofy-ota-cache-v7';
+const CACHE_NAME = 'spofy-ota-cache-v8';
 const PRECACHE_URLS = [
   './',
   './index.html',
