@@ -14,6 +14,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/welcome.css" />
+  <link rel="stylesheet" href="css/bulby.css" />
+  <link rel="stylesheet" href="css/home.css" />
 </head>
 <body class="listener-mode">
   <div class="app-shell">
@@ -96,107 +98,190 @@
 
     <!-- Scrollable Screens -->
     <main class="screen-container">
-      <!-- ==================== 01 INICIO ==================== -->
+      <!-- ==================== 01 INICIO (FASE 2) ==================== -->
       <section id="screen-home" class="screen active">
-        <div class="top-left-settings-row">
-          <button class="dots-menu-btn" id="btn-open-user-settings" title="Ajustes y Actualizaciones">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-              <circle cx="5" cy="12" r="2.2"/>
-              <circle cx="12" cy="12" r="2.2"/>
-              <circle cx="19" cy="12" r="2.2"/>
+        <!-- 01. Encabezado de Spofy -->
+        <header class="home-header-bar">
+          <div class="spofy-logo-lockup" aria-label="Spofy">
+            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+              <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+              <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+              <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+              <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+              <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
             </svg>
-          </button>
-          <div style="display:flex; align-items:center; gap: 6px;">
-            <button class="pill admin-only" id="btn-lock-admin-mode" style="background: rgba(255,107,122,0.2); border-color: #FF6B7A; color:#fff; padding:5px 10px; font-size:11.5px;">
-              🔒 Bloquear
-            </button>
-            <button class="pill admin-only" id="btn-open-upload-quick" style="padding:5px 10px; font-size:11.5px;">
-              ⬆ Subir
-            </button>
-            <button class="pill admin-only" id="btn-cloud-settings" style="padding:5px 10px; font-size:11.5px;">
-              ☁️ Nube
-            </button>
+            <span class="spofy-logo-wordmark">Spofy</span>
           </div>
-        </div>
-
-        <header class="home-hero-header">
-          <div class="home-greeting-box">
-            <h1 id="greeting-name">Hola,</h1>
-            <p>¿qué escuchamos hoy?</p>
-          </div>
-          <div class="bulby-corner-btn" id="user-avatar-btn" title="Toca para hablar con Bulby (o 5 veces para Modo Editor)">
-            <img id="home-bulby-img" src="assets/bulby-sing.png" alt="Bulby" />
-            <span class="bulby-online-dot">Bulby ✨</span>
+          <div class="home-header-right">
+            <button class="pill admin-only" id="btn-lock-admin-mode" style="background: rgba(255,107,122,0.2); border-color: #FF6B7A; color:#fff; padding:5px 9px; font-size:11px;">
+              Bloquear
+            </button>
+            <button class="pill admin-only" id="btn-open-upload-quick" style="padding:5px 9px; font-size:11px;">
+              Subir
+            </button>
+            <button class="pill admin-only" id="btn-cloud-settings" style="padding:5px 9px; font-size:11px;">
+              Nube
+            </button>
+            <button class="gear-settings-btn" id="btn-open-user-settings" aria-label="Ajustes y Actualizaciones" title="Ajustes y Actualizaciones">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3.2"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+            </button>
           </div>
         </header>
 
-        <!-- 3 Quick Tiles (Recomendado para ti | Tus favoritos | Explorar géneros) -->
-        <div class="quick-tiles-3">
-          <div class="quick-tile highlight" id="tile-recommended">
-            <div class="quick-tile-icon">▶</div>
-            <div class="quick-tile-title">Recomendado<br/>para ti</div>
+        <!-- 02. Saludo personalizado + Bulby animado e interactivo -->
+        <div class="home-hero-grid">
+          <div class="home-hero-left">
+            <h1 class="home-greeting-line" id="greeting-name"><span id="greeting-prefix">¡Hola!</span><span id="greeting-user-name" class="greeting-name-accent"></span></h1>
+            <p class="home-greeting-sub">¿Qué escuchamos hoy?</p>
+            <button type="button" class="btn-talk-bulby" id="btn-open-bulby-chat">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17" x2="12" y2="21"/>
+                <line x1="9" y1="21" x2="15" y2="21"/>
+              </svg>
+              <span>Habla con Bulby</span>
+            </button>
           </div>
-          <div class="quick-tile" id="tile-favorites">
-            <div class="quick-tile-icon">☆</div>
-            <div class="quick-tile-title">Tus<br/>favoritos</div>
-          </div>
-          <div class="quick-tile" id="tile-explore-genres">
-            <div class="quick-tile-icon">((•))</div>
-            <div class="quick-tile-title">Explorar<br/>géneros</div>
-          </div>
+          <div class="bulby-stage" id="user-avatar-btn" role="button" tabindex="0" aria-label="Bulby asistente musical"></div>
         </div>
 
-        <!-- Bulby Live Assistant Banner (Charts & New Releases) -->
-        <div class="bulby-ask-banner" id="btn-open-bulby-chat">
-          <div class="bulby-ask-left">
-            <img src="assets/app-icon.png" alt="Bulby AI" />
-            <div class="bulby-ask-text">
-              <h4>Pregúntale a Bulby ✨</h4>
-              <p>Top México 🇲🇽, Top Mundial 🌍 o música nueva de cualquier artista</p>
+        <!-- 03. Sigue escuchando (Historial real por dispositivo) -->
+        <section class="home-section" id="sec-continue-listening">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title" id="continue-section-title">Sigue escuchando</h2>
+            <button type="button" class="home-sec-action" id="btn-continue-see-all">Ver todo</button>
+          </div>
+          <div class="h-carousel" id="home-continue-carousel"></div>
+        </section>
+
+        <!-- 04. Accesos rápidos (Favoritos | Descargas | Playlists) -->
+        <div class="quick-access-row">
+          <button type="button" class="qa-pill-btn" id="qa-btn-favorites">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            <span>Favoritos</span>
+          </button>
+          <button type="button" class="qa-pill-btn" id="qa-btn-downloads">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Descargas</span>
+          </button>
+          <button type="button" class="qa-pill-btn" id="qa-btn-playlists">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="11" x2="15" y2="11"/><line x1="3" y1="16" x2="10" y2="16"/><path d="M16 18V9l5-1.5V16"/><circle cx="14.5" cy="18" r="2"/></svg>
+            <span>Playlists</span>
+          </button>
+        </div>
+
+        <!-- 05. Hecho para ti (Tarjetas panorámicas ilustradas con canciones reales) -->
+        <section class="home-section" id="sec-made-for-you">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Hecho para ti</h2>
+            <button type="button" class="home-sec-action" id="btn-mfy-see-all">Ver todo</button>
+          </div>
+          <div class="mfy-carousel" id="home-mfy-carousel"></div>
+        </section>
+
+        <!-- 06. ¿Cómo te sientes hoy? (Selector de emociones movido a Inicio) -->
+        <section class="home-section" id="sec-moods">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">¿Cómo te sientes hoy?</h2>
+          </div>
+          <div class="mood-pills-row" id="home-mood-pills">
+            <button type="button" class="mood-pill-btn" data-mood="energia">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="#FFD43B" stroke="none"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+              <span>Energía</span>
+            </button>
+            <button type="button" class="mood-pill-btn" data-mood="feliz">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFD43B" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="#FFD43B"/><line x1="12" y1="2" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="6" y2="6"/><line x1="18" y1="18" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="6" y2="18"/><line x1="18" y1="6" x2="19.78" y2="4.22"/></svg>
+              <span>Feliz</span>
+            </button>
+            <button type="button" class="mood-pill-btn" data-mood="relax">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A9E86C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-7 0-13 4-13 13 0 1 0 1 1 1 9 0 13-6 13-13 0-.6-.4-1-1-1z"/><path d="M6 18c2.5-2.5 5.5-5 9.5-7"/></svg>
+              <span>Relax</span>
+            </button>
+            <button type="button" class="mood-pill-btn" data-mood="calma">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#B794F4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <span>Calma</span>
+            </button>
+            <button type="button" class="mood-pill-btn" data-mood="enfocado">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#57C7A3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-7a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h8z"/></svg>
+              <span>Enfocado</span>
+            </button>
+            <button type="button" class="mood-pill-btn" data-mood="inspirado">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="#FFD43B" stroke="none"><path d="M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.5l6.3-2.2L12 2zm7 13l1.1 3 3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1 1.1-3z"/></svg>
+              <span>Inspirado</span>
+            </button>
+          </div>
+          <div id="home-mood-preview" class="mood-preview-drawer"></div>
+        </section>
+
+        <!-- 07. Tendencias en México (Lazy-loaded on scroll with cache) -->
+        <section class="home-section" id="sec-trends-mx" data-lazy-section="mx">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Tendencias en México</h2>
+            <button type="button" class="home-sec-action" id="btn-mx-see-all">Ver todo</button>
+          </div>
+          <div class="h-carousel" id="home-trends-mx-carousel">
+            <p class="subtle-empty-note">Cargando tendencias de México...</p>
+          </div>
+        </section>
+
+        <!-- 08. Top mundial (Multi-region International Ranking) -->
+        <section class="home-section" id="sec-trends-global" data-lazy-section="global">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Top mundial</h2>
+            <button type="button" class="home-sec-action" id="btn-global-see-all">Ver todo</button>
+          </div>
+          <div class="h-carousel" id="home-trends-global-carousel">
+            <p class="subtle-empty-note">Cargando selección internacional...</p>
+          </div>
+        </section>
+
+        <!-- 09. Recién lanzado (Nuevos lanzamientos personalizados) -->
+        <section class="home-section" id="sec-new-releases" data-lazy-section="releases">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Recién lanzado</h2>
+            <button type="button" class="home-sec-action" id="btn-releases-see-all">Ver todo</button>
+          </div>
+          <div class="h-carousel" id="home-releases-carousel">
+            <p class="subtle-empty-note">Buscando lanzamientos recientes...</p>
+          </div>
+        </section>
+
+        <!-- 10. Tu música (Colección real con filtros y renderizado progresivo) -->
+        <section class="home-section" id="sec-collection">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Tu música</h2>
+            <div style="display:flex; gap: 10px;" class="admin-only">
+              <button type="button" class="home-sec-action" id="home-sync-drive-btn">Sincronizar Drive</button>
+              <button type="button" class="home-sec-action" id="home-upload-link">+ Subir</button>
             </div>
           </div>
-          <span style="font-size: 18px; color: var(--accent-lime); font-weight: 900;">→</span>
-        </div>
-
-        <!-- Sugerencias de Spofy ✨ -->
-        <div class="section-header">
-          <h3 class="section-title">Sugerencias de Spofy ✨</h3>
-          <button class="section-link" id="btn-open-mood-from-home">¿Cómo te sientes?</button>
-        </div>
-
-        <div id="spofy-suggestions-list">
-          <div class="suggestion-card" data-sug="estudio">
-            <div class="suggestion-left">
-              <img class="suggestion-thumb" src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=400&q=80" alt="Energía para estudiar" />
-              <div>
-                <div class="suggestion-title">Energía<br/>para estudiar</div>
-                <div class="suggestion-sub">Concentración y ritmo</div>
-              </div>
-            </div>
-            <button class="play-circle-lime" aria-label="Play">▶</button>
+          <div class="pill-row" id="home-collection-filters">
+            <button type="button" class="pill active" data-col-filter="all">Todo</button>
+            <button type="button" class="pill" data-col-filter="songs">Canciones</button>
+            <button type="button" class="pill" data-col-filter="albums">Álbumes</button>
+            <button type="button" class="pill" data-col-filter="artists">Artistas</button>
+            <button type="button" class="pill" data-col-filter="downloaded">Descargadas</button>
+            <button type="button" class="pill" data-col-filter="recent">Recientes</button>
           </div>
+          <div id="home-tracks-list"></div>
+          <button type="button" class="btn-show-more-music" id="btn-see-all-music" style="display:none;">Ver toda mi música</button>
+        </section>
 
-          <div class="suggestion-card" data-sug="relax">
-            <div class="suggestion-left">
-              <img class="suggestion-thumb" src="https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=400&q=80" alt="Relax y enfoque" />
-              <div>
-                <div class="suggestion-title">Relax<br/>y enfoque</div>
-                <div class="suggestion-sub">Sonidos suaves para tu mente</div>
-              </div>
-            </div>
-            <button class="play-circle-lime" aria-label="Play">▶</button>
+        <!-- 11. Recomendaciones de Bulby -->
+        <section class="home-section" id="sec-bulby-recs">
+          <div class="home-sec-head">
+            <h2 class="home-sec-title">Bulby te recomienda</h2>
           </div>
-        </div>
-
-        <!-- Tus Canciones en Supabase / Google Drive -->
-        <div class="section-header" style="margin-top: 18px;">
-          <h3 class="section-title">Tu música en Spofy</h3>
-          <div style="display:flex; gap: 10px;" class="admin-only">
-            <button class="section-link" id="home-sync-drive-btn">🔄 Sincronizar Drive (1TB)</button>
-            <button class="section-link" id="home-upload-link">+ Subir audio</button>
+          <div class="bulby-rec-banner">
+            <div class="bulby-mini-wrap" id="bulby-mini-rec-avatar"></div>
+            <p class="bulby-rec-msg" id="bulby-rec-message">Creo que estas canciones te van a gustar.</p>
           </div>
-        </div>
-        <div id="home-tracks-list"></div>
+          <div class="h-carousel" id="home-bulby-recs-carousel"></div>
+        </section>
       </section>
 
       <!-- ==================== 02 EXPLORAR (BUSCAR + TOP CHARTS EN VIVO) ==================== -->
@@ -368,90 +453,57 @@
         <div id="library-list-container"></div>
       </section>
 
-      <!-- ==================== 04 FAVORITOS & ¿CÓMO TE SIENTES HOY? ==================== -->
+      <!-- ==================== 04 FAVORITOS ==================== -->
       <section id="screen-favorites" class="screen">
-        <div class="mood-header-box">
-          <img id="mood-bulby-img" src="assets/bulby-sing.png" alt="Bulby Mood" class="mood-bulby-avatar" />
-          <h1 style="font-size: 22px; font-weight: 900;">¿Cómo te sientes hoy?</h1>
-          <p id="mood-bulby-status" style="font-size: 12.5px; color: var(--accent-cream); margin-top: 3px;">
-            Elige tu mood y Bulby adaptará tu música ✨
-          </p>
-        </div>
-
-        <!-- 6 Mood Cards matching bottom-right mockup screen -->
-        <div class="mood-grid-6" id="mood-cards-grid">
-          <div class="mood-card" data-mood="energia" data-expr="assets/bulby-cool.png">
-            <span class="mood-icon" style="color:#8CE063;">⚡</span>
-            <span class="mood-label">Con energía</span>
-          </div>
-          <div class="mood-card" data-mood="feliz" data-expr="assets/bulby-love.png">
-            <span class="mood-icon" style="color:#FF6B7A;">❤️</span>
-            <span class="mood-label">Feliz</span>
-          </div>
-          <div class="mood-card" data-mood="relajado" data-expr="assets/bulby-sleep.png">
-            <span class="mood-icon" style="color:#B8E0CE;">☁️</span>
-            <span class="mood-label">Relajado</span>
-          </div>
-          <div class="mood-card" data-mood="tranquilo" data-expr="assets/bulby-sleep.png">
-            <span class="mood-icon" style="color:#FFD166;">🌙</span>
-            <span class="mood-label">Tranquilo</span>
-          </div>
-          <div class="mood-card" data-mood="enfocado" data-expr="assets/bulby-sing.png">
-            <span class="mood-icon" style="color:#57C7A3;">📖</span>
-            <span class="mood-label">Enfocado</span>
-          </div>
-          <div class="mood-card" data-mood="inspirado" data-expr="assets/bulby-cool.png">
-            <span class="mood-icon" style="color:#FFD166;">✨</span>
-            <span class="mood-label">Inspirado</span>
-          </div>
-        </div>
-
-        <div class="section-header">
-          <h3 class="section-title">Tus Favoritos ❤️</h3>
-          <span id="liked-count-subtitle" style="font-size: 12px; color: var(--text-secondary);">1 canción</span>
+        <div class="section-header" style="margin-bottom: 16px;">
+          <h1 style="font-size: 25px; font-weight: 900;">Tus Favoritos</h1>
+          <span id="liked-count-subtitle" style="font-size: 13px; color: var(--text-secondary);">0 canciones</span>
         </div>
         <div id="favorites-tracks-list"></div>
       </section>
     </main>
 
-    <!-- ==================== FLOATING MINI-PLAYER ==================== -->
-    <div class="mini-player" id="mini-player">
+    <!-- ==================== FLOATING MINI-PLAYER (FASE 2) ==================== -->
+    <div class="mini-player is-empty" id="mini-player">
       <div class="mini-left" id="mini-open-full">
-        <img id="mini-cover" class="mini-cover" src="https://jmtdskkkximvhbtxgunp.supabase.co/storage/v1/object/public/audios/covers/junior_h_las_noches.jpg" alt="Cover" />
+        <img id="mini-cover" class="mini-cover" alt="Portada" />
         <div class="mini-info">
-          <div id="mini-title" class="mini-title">LAS NOCHES</div>
-          <div id="mini-artist" class="mini-artist">Junior H · $AD BOYZ 4 LIFE II</div>
+          <div id="mini-title" class="mini-title"></div>
+          <div id="mini-artist" class="mini-artist"></div>
+          <div class="mini-inline-progress">
+            <div id="mini-progress-fill" class="mini-progress-fill"></div>
+          </div>
         </div>
       </div>
       <div class="mini-controls">
-        <button class="icon-btn" id="mini-like-btn" aria-label="Favorito">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        <button type="button" class="mini-ctrl-btn" id="mini-like-btn" aria-label="Favorito">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         </button>
-        <button class="icon-btn" id="mini-play-btn" aria-label="Reproducir o Pausar">
-          <svg id="mini-play-icon" width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <button type="button" class="mini-play-circle" id="mini-play-btn" aria-label="Reproducir o Pausar">
+          <svg id="mini-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
         </button>
-      </div>
-      <div class="mini-progress-bar">
-        <div id="mini-progress-fill" class="mini-progress-fill"></div>
+        <button type="button" class="mini-ctrl-btn" id="mini-next-btn" aria-label="Siguiente canción">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2.8" height="16" rx="1.2"/></svg>
+        </button>
       </div>
     </div>
 
-    <!-- ==================== BOTTOM NAVIGATION (Inicio | Buscar | Tu biblioteca | Favoritos) ==================== -->
+    <!-- ==================== BOTTOM NAVIGATION (Inicio | Buscar | Biblioteca | Favoritos) ==================== -->
     <nav class="bottom-nav">
-      <button class="nav-item active" data-target="screen-home">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+      <button type="button" class="nav-item active" data-target="screen-home">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="nav-icon-home-fill" d="M3 10.2L12 3l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15v-5.8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.8H4.5A1.5 1.5 0 0 1 3 20v-9.8z"/></svg>
         <span>Inicio</span>
       </button>
-      <button class="nav-item" data-target="screen-search">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <button type="button" class="nav-item" data-target="screen-search">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <span>Buscar</span>
       </button>
-      <button class="nav-item" data-target="screen-library">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="16" rx="1.5"/><rect x="12" y="4" width="8" height="16" rx="1.5"/></svg>
-        <span>Tu biblioteca</span>
+      <button type="button" class="nav-item" data-target="screen-library">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="4.5" height="16" rx="1.2"/><rect x="10.2" y="4" width="4.5" height="16" rx="1.2"/><path d="M16.5 4.6l4 15.2"/></svg>
+        <span>Biblioteca</span>
       </button>
-      <button class="nav-item" data-target="screen-favorites">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <button type="button" class="nav-item" data-target="screen-favorites">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
         <span>Favoritos</span>
       </button>
     </nav>
@@ -680,6 +732,48 @@
       </div>
     </div>
 
+    <!-- ==================== HISTORY MODAL (Ver todo - Sigue escuchando) ==================== -->
+    <div class="modal-overlay" id="history-modal">
+      <div class="modal-sheet">
+        <div class="section-header" style="margin-bottom: 12px;">
+          <h3 class="section-title">Historial de reproducción</h3>
+          <button type="button" class="icon-btn" id="btn-close-history-modal">✕</button>
+        </div>
+        <div id="history-modal-list"></div>
+      </div>
+    </div>
+
+    <!-- ==================== DOWNLOADS MODAL (Canciones disponibles offline) ==================== -->
+    <div class="modal-overlay" id="downloads-modal">
+      <div class="modal-sheet">
+        <div class="section-header" style="margin-bottom: 6px;">
+          <h3 class="section-title">Descargas offline</h3>
+          <button type="button" class="icon-btn" id="btn-close-downloads-modal">✕</button>
+        </div>
+        <p id="downloads-storage-info" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
+          Verificando almacenamiento offline...
+        </p>
+        <div id="downloads-modal-list"></div>
+      </div>
+    </div>
+
+    <!-- ==================== PLAYLIST / SECTION DETAIL MODAL ==================== -->
+    <div class="modal-overlay" id="playlist-detail-modal">
+      <div class="modal-sheet">
+        <div class="section-header" style="margin-bottom: 10px;">
+          <div>
+            <h3 class="section-title" id="pl-detail-title">Playlist</h3>
+            <p id="pl-detail-subtitle" style="font-size: 12px; color: var(--text-secondary);"></p>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-pl-detail">✕</button>
+        </div>
+        <button type="button" class="btn-primary-emerald" id="btn-pl-detail-play-all" style="margin-bottom: 14px; padding: 11px;">
+          Reproducir todo
+        </button>
+        <div id="pl-detail-tracks-list"></div>
+      </div>
+    </div>
+
     <!-- ==================== SECRET ADMIN PIN MODAL (1234) ==================== -->
     <div class="modal-overlay" id="pin-modal">
       <div class="modal-sheet" style="max-width: 340px; margin: auto; border-radius: 24px; border: 2px solid var(--accent-mint); padding: 22px 20px;">
@@ -700,8 +794,13 @@
 
   <script src="js/metadata.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/cover-manager.js"></script>
+  <script src="js/playback-history.js"></script>
   <script src="js/welcome.js"></script>
   <script src="js/bulby-assistant.js"></script>
+  <script src="js/recommendations.js"></script>
+  <script src="js/bulby-avatar.js"></script>
+  <script src="js/home.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
