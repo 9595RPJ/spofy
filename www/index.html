@@ -13,41 +13,85 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/welcome.css" />
 </head>
 <body class="listener-mode">
   <div class="app-shell">
     <!-- Toast Notification -->
     <div id="toast" class="toast">Listo</div>
 
-    <!-- ==================== 00 SPLASH / WELCOME SCREEN ==================== -->
-    <div id="splash-overlay" class="splash-overlay">
-      <div style="margin-top: 8px;">
-        <div class="spofy-wave-logo">
-          <span style="height: 11px;"></span>
-          <span style="height: 20px;"></span>
-          <span style="height: 32px;"></span>
-          <span style="height: 18px;"></span>
-          <span style="height: 26px;"></span>
-          <span style="height: 12px;"></span>
-        </div>
-        <div class="spofy-brand-title">Spofy</div>
-        <div class="spofy-brand-sub">TU ASISTENTE MUSICAL</div>
-      </div>
-
-      <div class="splash-mascot-wrap">
-        <div class="splash-speech">
-          ✨ <b>¡Hola! Soy Bulby</b>, tu asistente musical. Te recomiendo música, consulto charts en vivo y me adapto a tu mood.
-        </div>
-        <img src="assets/bulby-main.png" alt="Bulby Mascot" class="splash-mascot-img" />
-      </div>
-
-      <div style="width: 100%; display: flex; flex-direction: column; align-items: center;">
-        <button class="btn-lime-start" id="btn-start-app">
-          <span>Comenzar</span>
-          <span>→</span>
-        </button>
-        <button class="splash-login-link" id="btn-splash-admin-login">Iniciar sesión</button>
-      </div>
+    <!-- ==================== 00 ANIMATED BULBY WELCOME SCREEN (FASE 1) ==================== -->
+    <div id="spofy-welcome-screen" class="spofy-welcome-screen" aria-label="Bienvenida de Spofy">
+      <svg class="spofy-welcome-svg" viewBox="0 240 841 1390" role="img" aria-label="Saludo de Bulby">
+        <defs>
+          <linearGradient id="sw-skin" x2=".25" y2="1"><stop stop-color="#a8f6b3"/><stop offset=".52" stop-color="#70e6aa"/><stop offset=".89" stop-color="#51dfa0"/><stop offset="1" stop-color="#20bd84"/></linearGradient>
+          <linearGradient id="sw-leaf" x2=".2" y2="1"><stop stop-color="#c1ec36"/><stop offset=".53" stop-color="#85d71b"/><stop offset="1" stop-color="#329d00"/></linearGradient>
+          <linearGradient id="sw-dark" x2=".1" y2="1"><stop stop-color="#426060"/><stop offset=".46" stop-color="#0c3032"/><stop offset="1" stop-color="#001315"/></linearGradient>
+          <linearGradient id="sw-ruby" x2="0" y2="1"><stop stop-color="#51000f"/><stop offset=".5" stop-color="#b30418"/><stop offset="1" stop-color="#ff5652"/></linearGradient>
+          <radialGradient id="sw-ring"><stop stop-color="#20583d"/><stop offset=".68" stop-color="#002e21"/><stop offset=".84" stop-color="#46971b"/><stop offset=".9" stop-color="#c2ff31"/><stop offset=".95" stop-color="#ffff8e"/><stop offset="1" stop-color="#7ede17"/></radialGradient>
+          <radialGradient id="sw-spot" cx=".8" cy=".08" r=".9"><stop stop-color="#75e4af"/><stop offset=".52" stop-color="#009e76"/><stop offset="1" stop-color="#008966"/></radialGradient>
+          <path id="sw-toe" d="M0 0Q-5 -24 9 -21Q20 -17 20 -3Q18 6 0 0Z" fill="#fcfff8" stroke="#0d271d" stroke-width="2.8"/>
+          <clipPath id="sw-blink"><rect id="sw-lid" x="400" y="790" width="280" height="180"/></clipPath>
+        </defs>
+        <ellipse id="sw-shadow" cx="415" cy="1155" rx="242" ry="36" fill="#001911" opacity="0"/>
+        <g id="sw-bulby" opacity="0" stroke="#020c0b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+          <g id="sw-rays" fill="#ffdc3e" stroke="none" opacity="0">
+            <path d="M197 590L146 582Q128 578 151 558Q158 551 168 558L203 581Q207 594 197 590"/>
+            <path d="M218 560L179 518Q168 507 194 494Q202 490 206 502L230 555Q230 566 218 560"/>
+            <path d="M250 541L247 500Q246 486 265 490Q272 492 270 502L264 541Q258 554 250 541"/>
+          </g>
+          <path fill="url(#sw-leaf)" d="M266 1104Q144 1107 168 1019Q215 1043 237 1084Z"/>
+          <path fill="url(#sw-leaf)" d="M225 940C83 907 78 756 187 679C234 644 266 634 282 581Q287 564 301 579Q309 557 324 576Q335 559 347 579C385 638 495 621 536 733L435 968Z"/>
+          <path stroke="none" fill="#48ac05" d="M208 917Q77 827 178 694Q142 762 208 769Q242 865 395 759L329 916Z"/>
+          <path stroke="#326400" stroke-width="4" fill="none" d="M300 579C301 667 168 698 220 851M323 576C340 652 459 659 459 785"/>
+          <path stroke="#f6ffa2" stroke-width="6" fill="none" d="M291 580Q282 623 218 661M312 577Q318 617 364 643M338 577C383 636 461 623 507 691"/>
+          <path stroke="#e2ff75" stroke-width="9" fill="none" d="M137 759Q155 710 210 673"/>
+          <path fill="url(#sw-skin)" d="M272 961Q212 1099 249 1156Q265 1175 317 1161L326 1150Q460 1174 538 1109L613 1023Z"/>
+          <path fill="#039e70" stroke="none" d="M237 1097Q272 1124 300 1073L512 1126Q564 1100 600 1023L278 978Z"/>
+          <use href="#sw-toe" x="264" y="1160"/><use href="#sw-toe" x="287" y="1163"/><use href="#sw-toe" x="308" y="1159"/>
+          <g id="sw-paw">
+            <path fill="url(#sw-skin)" d="M503 1060Q613 1137 700 1059C737 1028 687 962 647 990Q581 1007 506 1024Z"/>
+            <path fill="#009f72" stroke="none" d="M554 1082Q619 1118 688 1065Q617 1098 618 1014L555 1053Z"/>
+            <path stroke="#169f72" stroke-width="5" fill="none" d="M671 1029Q679 1039 663 1047"/>
+            <use href="#sw-toe" transform="translate(650 1004) rotate(38) scale(1.17)"/><use href="#sw-toe" transform="translate(674 1016) rotate(39) scale(1.15)"/><use href="#sw-toe" transform="translate(692 1038) rotate(37)"/>
+          </g>
+          <path fill="url(#sw-skin)" d="M315 1096Q335 1186 478 1179Q563 1173 492 1094L421 1032"/>
+          <path stroke="none" fill="#10ab7f" d="M327 1117Q381 1152 443 1150L490 1173Q371 1188 327 1117M420 1068q22 -25 49 10Q453 1106 420 1068M398 1112q5 -28 24 -4t-24 4M389 1063q19 2 9 20t-9 -20"/>
+          <use href="#sw-toe" transform="translate(465 1174) scale(1.15)"/><use href="#sw-toe" x="490" y="1168"/><use href="#sw-toe" x="510" y="1159"/>
+          <g id="sw-head">
+            <ellipse cx="623" cy="894" rx="74" ry="91" fill="url(#sw-dark)"/>
+            <path fill="url(#sw-dark)" d="M217 884C232 679 503 612 632 812L600 840C489 659 276 744 271 903Z"/>
+            <path d="M291 761Q410 649 564 737" stroke="#7f9b90" stroke-width="4" fill="none"/>
+            <path fill="url(#sw-skin)" d="M324 854Q316 806 335 770Q361 759 419 780Q476 752 535 768Q588 714 601 734Q621 754 637 804C704 876 722 978 615 1031Q471 1101 327 1004Z"/>
+            <path stroke="none" fill="#13be88" d="M330 853L339 773L368 841L355 865L393 932L374 965L357 925Z"/>
+            <path stroke="none" fill="#23c888" d="M364 962Q475 1086 644 1010Q524 1102 364 1022Z"/>
+            <path d="M341 772Q369 767 414 792M545 766L589 735Q607 750 625 792M425 779Q492 749 589 782" stroke="#eeffda" stroke-width="5" fill="none"/>
+            <g fill="url(#sw-spot)" stroke="none"><path d="M483 792C466 767 560 745 560 807Q557 833 483 792"/><ellipse cx="508" cy="826" rx="15" ry="9" transform="rotate(31 508 826)"/><ellipse cx="566" cy="834" rx="11" ry="15" transform="rotate(-30 566 834)"/><ellipse cx="579" cy="812" rx="6" ry="10" transform="rotate(-30 579 812)"/></g>
+            <g id="sw-eyes" clip-path="url(#sw-blink)">
+              <path d="M430 938C407 879 467 816 509 872Q529 897 525 928Q480 959 430 938" fill="#fff" stroke-width="3"/>
+              <path d="M475 942C427 870 480 826 510 875Q529 900 525 928Q505 943 475 942" fill="url(#sw-ruby)" stroke-width="3"/>
+              <path d="M426 921Q421 857 472 853Q435 867 426 921" fill="#bbcbcb" stroke="none"/>
+              <path fill="#fff" stroke-width="3" d="M625 909C587 801 655 804 668 893Q655 914 625 909"/>
+              <path fill="url(#sw-ruby)" stroke-width="3" d="M625 909C590 815 647 801 660 899Q649 913 625 909"/>
+              <g stroke="none" transform="rotate(-17 493 904)"><ellipse cx="493" cy="897" rx="12" ry="27"/><ellipse fill="white" cx="501" cy="881" rx="9" ry="12"/><ellipse cx="643" cy="922" rx="9" ry="23"/><ellipse fill="white" cx="643" cy="906" rx="7" ry="11"/></g>
+            </g>
+            <path id="sw-shut" d="M432 917Q472 867 519 909M618 886Q634 849 661 877" stroke-width="10" fill="none" opacity="0"/>
+            <g fill="#ff9082" stroke="none"><ellipse cx="428" cy="966" rx="27" ry="12"/><ellipse cx="674" cy="917" rx="11" ry="9"/></g>
+            <path d="M570 910Q592 901 613 906" fill="none" stroke="#edffdc" stroke-width="4"/>
+            <path d="M580 919l5 3M610 915l2 -4" stroke-width="3"/>
+            <path d="M505 957C529 975 568 931 626 935Q640 936 648 928M510 960C550 1049 637 1023 644 934" fill="#65101c" stroke-width="5"/>
+            <path d="M538 990Q574 946 618 995Q578 1036 538 990" fill="#ff7169" stroke="#320619" stroke-width="3"/>
+            <path d="M526 961l11 11 7 -14M620 936l10 12 5 -12" stroke-width="2.5" fill="white"/>
+            <ellipse cx="289" cy="951" rx="94" ry="106" fill="url(#sw-dark)"/>
+            <ellipse cx="269" cy="951" rx="84" ry="105" fill="url(#sw-dark)"/>
+            <ellipse cx="260" cy="950" rx="69" ry="90" fill="url(#sw-ring)" stroke="none"/>
+            <path d="M271 922C244 895 220 935 251 944S282 995 240 979" stroke="#f9ff9c" stroke-width="17" fill="none"/>
+          </g>
+        </g>
+        <g id="sw-hello" opacity="0">
+          <text id="sw-caption" text-anchor="middle" x="420" y="1288" fill="#fffae8"><tspan id="sw-salute">¡Hola!</tspan><tspan id="sw-person" fill="#b2ed40"></tspan></text>
+        </g>
+      </svg>
     </div>
 
     <!-- Scrollable Screens -->
@@ -656,6 +700,7 @@
 
   <script src="js/metadata.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/welcome.js"></script>
   <script src="js/bulby-assistant.js"></script>
   <script src="js/app.js"></script>
 </body>
