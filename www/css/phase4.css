@@ -86,6 +86,11 @@
   font-weight: 700;
 }
 
+.p4-search-capsule input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .p4-search-capsule input::placeholder {
   color: rgba(207, 242, 216, 0.72);
 }
@@ -795,7 +800,7 @@
 .p4-undo-bar {
   position: fixed;
   left: 50%;
-  bottom: 142px;
+  bottom: 162px;
   transform: translateX(-50%) translateY(20px);
   background: #0F473A;
   border: 1px solid #C5F542;
