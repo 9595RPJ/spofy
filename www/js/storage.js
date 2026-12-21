@@ -291,20 +291,103 @@ class StorageEngine {
     };
   }
 
-  // Download a cloud audio track to IndexedDB for offline listening
-  async downloadTrackForOffline(track) {
-    if (!track.audioUrl || track.audioUrl.startsWith('idb://')) return true;
-    const res = await fetch(track.audioUrl);
-    const blob = await res.blob();
+  // Persistent offline track-id -> blobId map (survives catalog syncs)
+  getOfflineMap() {
+    try {
+      return JSON.parse(localStorage.getItem('spofy_offline_map_v1') || '{}');
+    } catch (_) {
+      return {};
+    }
+  }
+
+  registerOfflineTrack(trackId, blobId) {
+    if (!trackId || !blobId) return;
+    try {
+      const map = this.getOfflineMap();
+      map[trackId] = blobId;
+      localStorage.setItem('spofy_offline_map_v1', JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  unregisterOfflineTrack(trackId) {
+    if (!trackId) return;
+    try {
+      const map = this.getOfflineMap();
+      delete map[trackId];
+      localStorage.setItem('spofy_offline_map_v1', JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  // Download a cloud audio track to IndexedDB for offline listening (validated + streaming progress + abort)
+  async downloadTrackForOffline(track, options = {}) {
+    if (!track || !track.audioUrl) throw new Error('Archivo no disponible para descarga');
+    if (track.audioUrl.startsWith('idb://')) return track.blobId || track.audioUrl.replace('idb://', '');
+
+    const { onProgress, signal } = options;
+    const res = await fetch(track.audioUrl, { signal });
+    if (!res.ok) {
+      throw new Error(`No se pudo descargar (HTTP ${res.status})`);
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+      throw new Error('La fuente devolvió un error en lugar de audio');
+    }
+
+    const totalBytes = parseInt(res.headers.get('content-length') || '0', 10) || 0;
+
+    // Check available device storage quota if supported
+    if (totalBytes > 0 && navigator.storage && typeof navigator.storage.estimate === 'function') {
+      try {
+        const est = await navigator.storage.estimate();
+        if (est.quota && est.usage !== undefined && est.quota - est.usage < totalBytes + 5 * 1024 * 1024) {
+          throw new Error('Espacio insuficiente en el dispositivo');
+        }
+      } catch (qErr) {
+        if (qErr && qErr.message && qErr.message.includes('Espacio insuficiente')) throw qErr;
+      }
+    }
+
+    let blob;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          received += value.byteLength;
+          if (typeof onProgress === 'function') {
+            onProgress(totalBytes > 0 ? Math.min(99, Math.round((received / totalBytes) * 100)) : null);
+          }
+        }
+      }
+      if (received < 1024) {
+        throw new Error('Archivo de audio incompleto');
+      }
+      blob = new Blob(chunks, { type: contentType || 'audio/flac' });
+    } else {
+      blob = await res.blob();
+      if (!blob || blob.size < 1024) {
+        throw new Error('Archivo de audio incompleto');
+      }
+    }
+
     const blobId = track.blobId || `offline_${track.id}`;
     await this.saveBlob(blobId, blob);
+    this.registerOfflineTrack(track.id, blobId);
+    if (typeof onProgress === 'function') onProgress(100);
     return blobId;
   }
 
   // Resolve playable URL (prefers local cached IndexedDB blob first to save cloud bandwidth!)
   async resolvePlayableUrl(track) {
-    if (track.blobId) {
-      const localUrl = await this.getBlobUrl(track.blobId);
+    const offlineMap = this.getOfflineMap();
+    const mappedBlobId = track.blobId || offlineMap[track.id] || `offline_${track.id}`;
+    if (mappedBlobId && this.db) {
+      const localUrl = await this.getBlobUrl(mappedBlobId);
       if (localUrl) return localUrl;
     }
     if (track.audioUrl && track.audioUrl.startsWith('idb://')) {
