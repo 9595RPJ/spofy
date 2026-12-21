@@ -940,9 +940,10 @@
     }
 
     // ==================== 3-DOTS OPTIONS MENU & TECHNICAL INFO SHEET ====================
-    async openOptionsSheet() {
-      const track = this.app.getCurrentTrack();
+    async openOptionsSheet(targetTrack = null) {
+      const track = targetTrack || this.app.getCurrentTrack();
       if (!track) return;
+      this._optionsTrack = track;
 
       const coverEl = document.getElementById('fp-opt-cover');
       const titleEl = document.getElementById('fp-opt-title');
@@ -962,8 +963,10 @@
       const isSaved = (track.audioUrl && track.audioUrl.startsWith('idb://')) ||
         (window.storageEngine && window.storageEngine.db && (await window.storageEngine.hasBlob(bid)));
       const timerLabel = window.sleepTimer && window.sleepTimer.isActive() ? window.sleepTimer.getRemainingLabel() : '';
+      const isCurrent = this.app.getCurrentTrack()?.id === track.id;
 
       const options = [
+        ...(!isCurrent ? [{ id: 'play_now', label: 'Reproducir' }] : []),
         { id: 'fav', label: track.liked ? 'Quitar de favoritos' : 'Añadir a favoritos' },
         { id: 'add_pl', label: 'Añadir a playlist' },
         { id: 'play_next', label: 'Reproducir a continuación' },
@@ -972,7 +975,7 @@
         ...(track.album ? [{ id: 'go_album', label: 'Ir al álbum' }] : []),
         { id: 'lyrics', label: 'Ver letra' },
         { id: 'info', label: 'Información de la canción' },
-        { id: 'timer', label: 'Temporizador', right: timerLabel },
+        ...(isCurrent ? [{ id: 'timer', label: 'Temporizador', right: timerLabel }] : []),
         ...(!track.isPreview ? [{ id: 'download', label: isSaved ? 'Eliminar descarga local' : 'Descargar sin conexión' }] : []),
         { id: 'share', label: 'Compartir canción' }
       ];
@@ -998,10 +1001,12 @@
     }
 
     async handleOptionAction(action, track) {
-      if (action === 'fav') {
+      if (action === 'play_now') {
+        this.app.playFromList([track], 0, { contextLabel: track.artist || 'Spofy' });
+      } else if (action === 'fav') {
         this.app.toggleTrackLike(track.id);
       } else if (action === 'add_pl') {
-        this.openAddToPlaylistSheet();
+        this.openAddToPlaylistSheet(track);
       } else if (action === 'play_next') {
         if (window.playbackQueue) {
           window.playbackQueue.playNext(track);
@@ -1036,7 +1041,21 @@
       } else if (action === 'timer') {
         this.openTimerSheet();
       } else if (action === 'download') {
-        await this.handleOfflineButtonTap();
+        if (this.app.getCurrentTrack()?.id === track.id) {
+          await this.handleOfflineButtonTap();
+        } else if (window.downloadManager) {
+          const bid = track.blobId || `offline_${track.id}`;
+          const isSaved = window.storageEngine && window.storageEngine.db && (await window.storageEngine.hasBlob(bid));
+          if (isSaved) {
+            if (window.confirm(`¿Eliminar la descarga local de "${track.title}"?`)) {
+              await window.downloadManager.removeLocalDownload(track);
+              this.app.showToast('Descarga local eliminada');
+            }
+          } else {
+            window.downloadManager.enqueue(track);
+            this.app.showToast(`Descargando "${track.title}"...`);
+          }
+        }
       } else if (action === 'share') {
         // Safe public share ONLY — never share credentials, API keys, Drive or Supabase internal URLs
         const shareText = `Escuchando "${track.title}" de ${track.artist} en Spofy`;
@@ -1105,9 +1124,10 @@
     }
 
     // ==================== ADD TO PLAYLIST MULTI-SELECT ====================
-    openAddToPlaylistSheet() {
-      const track = this.app.getCurrentTrack();
+    openAddToPlaylistSheet(targetTrack = null) {
+      const track = targetTrack || this.app.getCurrentTrack();
       if (!track) return;
+      this._addPlTrack = track;
       this.renderAddToPlaylistList(track);
       const modal = document.getElementById('fp-add-playlist-modal');
       if (modal) modal.classList.add('open');
@@ -1149,7 +1169,7 @@
           const inp = document.getElementById('fp-new-pl-name');
           const name = inp ? inp.value.trim() : '';
           if (!name) return;
-          const track = this.app.getCurrentTrack();
+          const track = this._addPlTrack || this.app.getCurrentTrack();
           this.app.playlists.unshift({
             id: `pl_${Date.now()}`,
             name,
@@ -1166,7 +1186,7 @@
       const saveBtn = document.getElementById('fp-save-pl-memberships');
       if (saveBtn) {
         saveBtn.addEventListener('click', () => {
-          const track = this.app.getCurrentTrack();
+          const track = this._addPlTrack || this.app.getCurrentTrack();
           if (!track) return;
           document.querySelectorAll('#fp-add-pl-list .fp-pl-check').forEach((chk) => {
             const pl = this.app.playlists.find((p) => p.id === chk.value);
