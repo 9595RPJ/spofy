@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/home.css" />
   <link rel="stylesheet" href="css/player.css" />
   <link rel="stylesheet" href="css/phase4.css" />
+  <link rel="stylesheet" href="css/bulby-assistant.css" />
 </head>
 <body class="listener-mode">
   <div class="app-shell">
@@ -761,48 +762,180 @@
       </div>
     </div>
 
-    <!-- ==================== BULBY ASSISTANT LIVE CHAT MODAL ==================== -->
-    <div class="modal-overlay" id="bulby-chat-modal">
-      <div class="modal-sheet">
-        <div class="section-header" style="margin-bottom: 10px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <img id="chat-bulby-avatar" src="assets/bulby-sing.png" alt="Bulby" style="width:44px; height:44px; border-radius:13px; border:1.5px solid var(--accent-mint);" />
-            <div>
-              <h3 class="section-title" style="font-size: 16px;">Bulby – Asistente Musical ✨</h3>
-              <span style="font-size: 11px; color: var(--accent-lime);">Conectado a Charts y Estrenos en vivo</span>
-            </div>
-          </div>
-          <button class="icon-btn" id="btn-close-bulby-chat">✕</button>
+    <!-- ==================== FULL-SCREEN BULBY ASSISTANT (FASE 5) ==================== -->
+    <div class="bulby-assistant-screen" id="bulby-assistant-screen" role="dialog" aria-modal="true" aria-label="Bulby asistente musical">
+      <!-- 01. Top Header -->
+      <header class="ba-header">
+        <button type="button" class="ba-header-btn" id="ba-back-btn" aria-label="Regresar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+
+        <div class="ba-brand-center">
+          <svg width="24" height="20" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span class="ba-brand-word">Spofy</span>
         </div>
 
-        <!-- Quick Question Chips -->
-        <div class="pill-row" style="margin-bottom: 12px;">
-          <button class="pill bulby-quick-q" data-q="¿Cuáles son las canciones más sonadas en México?">🇲🇽 Top México</button>
-          <button class="pill bulby-quick-q" data-q="¿Cuál es el Top Mundial hoy?">🌍 Top Mundial</button>
-          <button class="pill bulby-quick-q" data-q="¿Qué música nueva sacó Junior H?">🆕 Estrenos Junior H</button>
-          <button class="pill bulby-quick-q" data-q="¿Qué música nueva sacó The Warning?">🎸 The Warning</button>
-        </div>
-
-        <div class="bulby-chat-messages" id="bulby-chat-messages">
-          <div class="chat-bubble bulby">
-            ¡Hola! Soy <b>Bulby</b> 🎧. Pregúntame por el <b>Top de México</b>, el <b>Top Mundial</b> o escribe el nombre de cualquier artista o grupo para decirte qué música nueva acaba de sacar.
-          </div>
-        </div>
-
-        <div id="bulby-chat-tracks" style="max-height: 195px; overflow-y: auto; margin-bottom: 12px;"></div>
-
-        <!-- Real-Time Voice Listening Banner -->
-        <div id="voice-live-banner" class="voice-live-banner">
-          <span id="voice-live-status">🎙️ Escuchando en tiempo real... habla ahora</span>
-          <button class="section-link" id="btn-stop-voice" style="color:#fff;">Detener</button>
-        </div>
-
-        <div style="display:flex; align-items:center; gap: 8px;">
-          <button class="mic-btn" id="btn-bulby-mic" title="Hablar con Bulby en tiempo real">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        <div class="ba-header-right">
+          <button type="button" class="ba-header-btn" id="ba-settings-btn" aria-label="Configuración de Bulby" title="Memoria y Voz">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
-          <input type="text" id="bulby-chat-input" class="form-input" placeholder="Escribe o toca 🎙️ para hablarle a Bulby..." />
-          <button class="btn-primary-emerald" id="btn-send-bulby-chat" style="width: auto; padding: 0 18px; height: 44px;">Enviar</button>
+          <button type="button" class="ba-header-btn" id="ba-history-btn" aria-label="Historial de conversaciones" title="Historial">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 02 & 03. Dynamic Personalized Greeting + Animated Bulby -->
+      <div class="ba-hero" id="ba-hero">
+        <div class="ba-hero-text">
+          <h1 class="ba-greeting-title"><span id="ba-greeting-prefix">¡Hola!</span><span class="ba-greeting-name" id="ba-greeting-name"></span><span id="ba-greeting-excl"></span></h1>
+          <p class="ba-greeting-sub">Soy Bulby, tu asistente musical.</p>
+        </div>
+        <div class="ba-bulby-stage" id="ba-bulby-stage" aria-hidden="true"></div>
+      </div>
+
+      <!-- 04. Quick Access Pills (Top México | Top mundial | Estrenos) -->
+      <div class="ba-quick-row" id="ba-quick-row">
+        <button type="button" class="ba-quick-pill" data-ba-prompt="Top México">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="13" width="3.5" height="8" rx="1.5"/><rect x="8.5" y="9" width="3.5" height="12" rx="1.5"/><rect x="14" y="4" width="3.5" height="17" rx="1.5"/><rect x="19.5" y="10" width="3.5" height="11" rx="1.5"/></svg>
+          <span>Top México</span>
+        </button>
+        <button type="button" class="ba-quick-pill" data-ba-prompt="Top mundial">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9.5"/><line x1="2.5" y1="12" x2="21.5" y2="12"/><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z"/></svg>
+          <span>Top mundial</span>
+        </button>
+        <button type="button" class="ba-quick-pill" data-ba-prompt="Estrenos recientes">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.5l6.3-2.2L12 2zm7 13l1.1 3 3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1 1.1-3z"/></svg>
+          <span>Estrenos</span>
+        </button>
+      </div>
+
+      <!-- Optional Memory Consent Banner (Shown once until user chooses) -->
+      <div class="ba-memory-prompt" id="ba-memory-prompt">
+        <div class="ba-memory-prompt-text">¿Quieres que recuerde tus gustos musicales para recomendarte canciones que te puedan gustar?</div>
+        <div class="ba-memory-prompt-actions">
+          <button type="button" class="fav-play-btn" id="ba-mem-accept" style="height:34px; padding:0 14px; font-size:12.5px;">Sí, personalizar</button>
+          <button type="button" class="p4-filter-pill" id="ba-mem-decline" style="padding:6px 14px; font-size:12.5px;">Ahora no</button>
+        </div>
+      </div>
+
+      <!-- 05–07. Conversation Stream (Messages + Interactive Musical Cards + Suggestions) -->
+      <div class="ba-chat-scroll" id="ba-chat-scroll"></div>
+
+      <!-- 09. Bottom Composer Bar + Bright-Lime Circular Microphone Button -->
+      <div class="ba-composer-bar">
+        <div class="ba-input-pill">
+          <textarea id="ba-chat-input" rows="1" placeholder="Escríbele a Bulby..." aria-label="Escríbele a Bulby"></textarea>
+          <button type="button" class="ba-send-btn" id="ba-send-btn" aria-label="Enviar mensaje">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+        <button type="button" class="ba-mic-fab" id="ba-mic-fab" aria-label="Abrir modo conversación por voz">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== FULL-SCREEN VOICE MODE (MODO VOZ) ==================== -->
+    <div class="bulby-voice-screen" id="bulby-voice-screen" role="dialog" aria-modal="true" aria-label="Modo voz de Bulby">
+      <header class="ba-header" style="padding:0;">
+        <button type="button" class="ba-header-btn" id="bv-close-btn" aria-label="Cerrar modo voz">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="ba-brand-center">
+          <svg width="22" height="18" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span class="ba-brand-word" style="font-size:19px;">Modo voz</span>
+        </div>
+        <button type="button" class="ba-header-btn" id="bv-settings-btn" aria-label="Configuración de voz">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </header>
+
+      <div class="bv-center">
+        <div class="bv-stage-wrap">
+          <div class="bv-wave-ring"></div>
+          <div class="bv-wave-ring r2"></div>
+          <div id="bv-bulby-stage" style="width:190px; height:180px;"></div>
+        </div>
+        <div class="bv-status-text" id="bv-status-text">Te escucho...</div>
+        <div class="bv-transcript" id="bv-transcript"></div>
+        <div class="bv-reply-preview" id="bv-reply-preview"></div>
+      </div>
+
+      <div class="bv-controls">
+        <button type="button" class="bv-ctrl-sec" id="bv-mute-btn" aria-label="Silenciar micrófono" title="Silenciar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/></svg>
+        </button>
+        <button type="button" class="bv-ctrl-main" id="bv-mic-main-btn" aria-label="Activar o pausar micrófono">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
+        </button>
+        <button type="button" class="bv-ctrl-sec" id="bv-keyboard-btn" aria-label="Volver al teclado" title="Teclado">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="9" x2="6" y2="9.01"/><line x1="10" y1="9" x2="10" y2="9.01"/><line x1="14" y1="9" x2="14" y2="9.01"/><line x1="18" y1="9" x2="18" y2="9.01"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
+        </button>
+        <button type="button" class="bv-ctrl-sec" id="bv-stop-btn" aria-label="Terminar conversación" style="color:#FF9082;">✕</button>
+      </div>
+    </div>
+
+    <!-- ==================== BULBY CONVERSATION HISTORY MODAL ==================== -->
+    <div class="modal-overlay" id="bulby-history-modal">
+      <div class="modal-sheet p4-subview-sheet">
+        <div class="section-header" style="margin-bottom:10px;">
+          <h3 class="section-title">Historial de Bulby</h3>
+          <button type="button" class="icon-btn" id="btn-close-bulby-history" aria-label="Cerrar">✕</button>
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <button type="button" class="fav-play-btn" id="btn-bulby-new-chat" style="flex:1; height:38px; font-size:13px;">+ Nueva</button>
+          <button type="button" class="fav-shuffle-btn" id="btn-bulby-private-chat" style="flex:1; height:38px; font-size:13px;">Privada temporal</button>
+        </div>
+        <div class="p4-search-capsule" style="height:42px; margin-bottom:10px;">
+          <input type="search" id="bulby-history-search" placeholder="Buscar en conversaciones..." />
+        </div>
+        <div class="p4-subview-body" id="bulby-history-list"></div>
+        <button type="button" class="pill" id="btn-bulby-clear-history" style="width:100%; text-align:center; margin-top:8px; border-color:rgba(255,107,122,0.45); color:#FF9082;">Borrar todo el historial</button>
+      </div>
+    </div>
+
+    <!-- ==================== BULBY SETTINGS & MEMORY MODAL ==================== -->
+    <div class="modal-overlay" id="bulby-settings-modal">
+      <div class="modal-sheet p4-subview-sheet">
+        <div class="section-header" style="margin-bottom:10px;">
+          <h3 class="section-title">Bulby · Voz y Memoria</h3>
+          <button type="button" class="icon-btn" id="btn-close-bulby-settings" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="p4-subview-body">
+          <div style="background:rgba(15,56,48,0.8); border:1px solid rgba(87,199,163,0.2); border-radius:16px; padding:12px 14px; margin-bottom:12px;">
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Animaciones de Bulby</span><input type="checkbox" id="bulby-cfg-anim" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Respuestas habladas (Voz)</span><input type="checkbox" id="bulby-cfg-spoken" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Conversación continua en Modo voz</span><input type="checkbox" id="bulby-cfg-continuous" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Autorizar memoria musical</span><input type="checkbox" id="bulby-cfg-memory" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Modo privado temporal</span><input type="checkbox" id="bulby-cfg-private" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+            <label class="fp-sheet-option" style="padding:8px 0;"><span>Reducir consumo de datos</span><input type="checkbox" id="bulby-cfg-datasaver" style="width:18px;height:18px;accent-color:#C5F542;" /></label>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Voz de Bulby</label>
+            <select id="bulby-voice-select" class="form-select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Velocidad de voz</label>
+            <input type="range" id="bulby-cfg-rate" min="0.75" max="1.35" step="0.05" value="1.02" style="width:100%; accent-color:#C5F542;" />
+          </div>
+
+          <div style="font-size:12px; font-weight:900; color:#A9E86C; text-transform:uppercase; margin:12px 0 6px 0;">Lo que Bulby recuerda</div>
+          <div id="bulby-learned-memory-list" style="margin-bottom:10px;"></div>
+          <button type="button" class="pill" id="btn-bulby-clear-memory" style="width:100%; text-align:center; border-color:rgba(255,107,122,0.45); color:#FF9082;">Borrar memoria musical</button>
         </div>
       </div>
     </div>
@@ -1192,6 +1325,11 @@
   <script src="js/search.js"></script>
   <script src="js/library.js"></script>
   <script src="js/favorites.js"></script>
+  <script src="js/bulby-memory.js"></script>
+  <script src="js/bulby-commands.js"></script>
+  <script src="js/bulby-ai-client.js"></script>
+  <script src="js/bulby-voice.js"></script>
+  <script src="js/bulby-chat.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
