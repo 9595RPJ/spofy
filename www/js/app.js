@@ -1280,7 +1280,7 @@ class SpofyApp {
             this.avatarTapCount = 0;
             openBulbyChat();
           }
-        }, 480);
+        }, 720);
       } else if (this.avatarTapCount >= 5) {
         clearTimeout(this.avatarTapTimer);
         if (singleTapChatTimer) {
