@@ -1,19 +1,26 @@
 // Spofy OTA (Over-The-Air) Auto-Update & Offline Cache Service Worker
-// Strategy: Pre-cache core app shell + Welcome Screen assets on install,
-// and use Network-First so any update pushed to GitHub appears immediately when online
-// while remaining 100% functional offline.
+// Strategy: Pre-cache core app shell + Phase 1 Welcome + Phase 2 Home assets on install,
+// and use Network-First so updates pushed to GitHub appear immediately when online
+// while remaining 100% functional offline. Never touches IndexedDB user data.
 
-const CACHE_NAME = 'spofy-ota-cache-v2';
+const CACHE_NAME = 'spofy-ota-cache-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
   './css/styles.css',
   './css/welcome.css',
+  './css/bulby.css',
+  './css/home.css',
   './js/metadata.js',
   './js/storage.js',
+  './js/cover-manager.js',
+  './js/playback-history.js',
   './js/welcome.js',
   './js/bulby-assistant.js',
+  './js/recommendations.js',
+  './js/bulby-avatar.js',
+  './js/home.js',
   './js/app.js',
   './assets/app-icon.png',
   './assets/bulby-sing.png',
@@ -34,7 +41,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('spofy-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -43,7 +50,6 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
-  // Network-first for same-origin app files (HTML, CSS, JS, Bulby sounds & icons)
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     event.respondWith(
