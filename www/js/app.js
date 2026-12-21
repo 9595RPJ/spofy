@@ -81,8 +81,12 @@ class SpofyApp {
     this.avatarTapTimer = null;
     this._initialized = false;
     this._isSyncingCloud = false;
+    this._audioBound = false;
+    this._loadToken = 0;
+    this._activeAudioBlobUrl = null;
     this.activeScreenId = 'screen-home';
     this.homeController = null;
+    this.playerUI = null;
   }
 
   async init() {
@@ -98,6 +102,10 @@ class SpofyApp {
       this.homeController = new window.HomeController(this);
       this.homeController.init();
     }
+    if (window.PlayerUIController) {
+      this.playerUI = new window.PlayerUIController(this);
+      this.playerUI.init();
+    }
     this.bindUIEvents();
     this.applyUserConfigToUI();
 
@@ -110,8 +118,16 @@ class SpofyApp {
     await this.renderAll();
 
     if (this.tracks.length > 0) {
-      this.queue = [...this.tracks];
-      await this.loadTrack(0, false);
+      const restored = window.playbackQueue && window.playbackQueue.restoreQueueState(this.tracks);
+      if (restored) {
+        this.queue = window.playbackQueue.activeQueue;
+        this.currentIndex = window.playbackQueue.currentIndex;
+        await this.loadTrack(this.currentIndex, false);
+      } else {
+        if (window.playbackQueue) window.playbackQueue.setQueue(this.tracks, 0, 'Tu música');
+        this.queue = window.playbackQueue ? window.playbackQueue.activeQueue : [...this.tracks];
+        await this.loadTrack(0, false);
+      }
     } else {
       const mp = document.getElementById('mini-player');
       if (mp) mp.classList.add('is-empty');
@@ -124,9 +140,16 @@ class SpofyApp {
         // Preserve active playback queue & current song while refreshing catalog
         const currentTrackId = this.getCurrentTrack()?.id;
         if (!this.isPlaying && this.audio.currentTime === 0) {
-          this.queue = [...this.tracks];
-          const newIdx = currentTrackId ? this.queue.findIndex((t) => t.id === currentTrackId) : 0;
-          this.currentIndex = newIdx >= 0 ? newIdx : 0;
+          if (window.playbackQueue) {
+            const idx = currentTrackId ? this.tracks.findIndex((t) => t.id === currentTrackId) : 0;
+            window.playbackQueue.setQueue(this.tracks, idx >= 0 ? idx : 0, window.playbackQueue.contextLabel || 'Tu música');
+            this.queue = window.playbackQueue.activeQueue;
+            this.currentIndex = window.playbackQueue.currentIndex;
+          } else {
+            this.queue = [...this.tracks];
+            const newIdx = currentTrackId ? this.queue.findIndex((t) => t.id === currentTrackId) : 0;
+            this.currentIndex = newIdx >= 0 ? newIdx : 0;
+          }
           if (!this.audio.src && this.queue.length) {
             await this.loadTrack(this.currentIndex, false);
           }
@@ -264,36 +287,101 @@ class SpofyApp {
     });
   }
 
-  // ==================== AUDIO ENGINE ====================
+  // ==================== AUDIO ENGINE (HARDENED PHASE 3) ====================
   bindAudioEvents() {
+    if (this._audioBound) return;
+    this._audioBound = true;
+
     this.audio.addEventListener('timeupdate', () => {
       const cur = this.audio.currentTime || 0;
       const curTrack = this.getCurrentTrack();
-      const dur = this.audio.duration || (curTrack?.duration || 200);
+      const dur = (this.audio.duration && isFinite(this.audio.duration)) ? this.audio.duration : (curTrack?.duration || 0);
       const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
 
-      document.getElementById('mini-progress-fill').style.width = `${pct}%`;
-      document.getElementById('fp-seek-slider').value = pct;
-      document.getElementById('fp-current-time').textContent = this.formatTime(cur);
-      document.getElementById('fp-total-time').textContent = this.formatTime(dur);
+      const miniFill = document.getElementById('mini-progress-fill');
+      if (miniFill) miniFill.style.width = `${pct}%`;
+
+      if (this.playerUI) {
+        this.playerUI.updateProgressUI(cur, dur);
+      }
 
       if (this.isPlaying && curTrack && window.playbackHistory) {
         window.playbackHistory.updatePosition(curTrack.id, cur, dur);
       }
     });
 
+    this.audio.addEventListener('progress', () => {
+      if (this.playerUI) {
+        const curTrack = this.getCurrentTrack();
+        const dur = (this.audio.duration && isFinite(this.audio.duration)) ? this.audio.duration : (curTrack?.duration || 0);
+        this.playerUI.updateProgressUI(this.audio.currentTime || 0, dur);
+      }
+    });
+
+    this.audio.addEventListener('loadedmetadata', () => {
+      const dur = this.audio.duration;
+      if (dur && isFinite(dur) && dur > 0) {
+        if (this.playerUI) this.playerUI.updateProgressUI(this.audio.currentTime || 0, dur);
+        if (window.mediaSessionBridge) {
+          window.mediaSessionBridge.updatePositionState(dur, this.audio.playbackRate || 1, this.audio.currentTime || 0);
+        }
+      }
+    });
+
+    this.audio.addEventListener('waiting', () => {
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(this.isPlaying, true);
+    });
+
+    this.audio.addEventListener('canplay', () => {
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(this.isPlaying, false);
+    });
+
+    this.audio.addEventListener('playing', () => {
+      this.isPlaying = true;
+      this.updatePlayIcons();
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(true, false);
+      if (window.mediaSessionBridge) {
+        window.mediaSessionBridge.updatePlaybackState(true);
+        if (this.audio.duration && isFinite(this.audio.duration)) {
+          window.mediaSessionBridge.updatePositionState(this.audio.duration, this.audio.playbackRate || 1, this.audio.currentTime || 0);
+        }
+      }
+    });
+
     this.audio.addEventListener('ended', () => {
-      if (this.repeatMode === 'one') {
-        this.audio.currentTime = 0;
-        this.audio.play();
+      // Check Sleep Timer "End of Track" mode before advancing
+      if (window.sleepTimer && window.sleepTimer.handleTrackEnded(this.audio)) {
+        this.isPlaying = false;
+        this.updatePlayIcons();
+        if (this.playerUI) this.playerUI.onPlaybackStateChanged(false, false);
+        return;
+      }
+
+      if (window.playbackQueue) {
+        if (window.playbackQueue.repeatMode === 'one') {
+          this.audio.currentTime = 0;
+          this.audio.play().catch(() => {});
+          return;
+        }
+        const nextIdx = window.playbackQueue.advanceNext(false);
+        if (nextIdx >= 0) {
+          this.loadTrack(nextIdx, true);
+        } else {
+          this.isPlaying = false;
+          this.updatePlayIcons();
+          if (this.playerUI) this.playerUI.onPlaybackStateChanged(false, false);
+        }
       } else {
-        this.nextTrack();
+        this.nextTrack(false);
       }
     });
 
     this.audio.addEventListener('play', () => {
       this.isPlaying = true;
       this.updatePlayIcons();
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(true, false);
+      if (window.mediaSessionBridge) window.mediaSessionBridge.updatePlaybackState(true);
+
       const cur = this.getCurrentTrack();
       if (cur && window.playbackHistory && this._recordedPlayId !== cur.id) {
         this._recordedPlayId = cur.id;
@@ -308,11 +396,45 @@ class SpofyApp {
     this.audio.addEventListener('pause', () => {
       this.isPlaying = false;
       this.updatePlayIcons();
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(false, false);
+      if (window.mediaSessionBridge) window.mediaSessionBridge.updatePlaybackState(false);
       if (this.homeController) this.homeController.onAudioStateChanged(false);
     });
+
+    this.audio.addEventListener('error', () => {
+      this.isPlaying = false;
+      this.updatePlayIcons();
+      if (this.playerUI) this.playerUI.onPlaybackStateChanged(false, false);
+      if (this.audio.src) {
+        this.showToast(navigator.onLine === false ? 'Sin conexión · Reproduce una canción descargada' : 'No se pudo reproducir este archivo ahora');
+      }
+    });
+
+    // Bind Media Session API actions (Lock Screen / Bluetooth / Android Controls)
+    if (window.mediaSessionBridge) {
+      window.mediaSessionBridge.bindActions({
+        onPlay: () => this.audio.play().catch(() => {}),
+        onPause: () => this.audio.pause(),
+        onPrev: () => this.prevTrack(),
+        onNext: () => this.nextTrack(true),
+        onSeekRelative: (delta) => {
+          if (this.audio.duration && isFinite(this.audio.duration)) {
+            this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, (this.audio.currentTime || 0) + delta));
+          }
+        },
+        onSeekTo: (timeSec) => {
+          if (this.audio.duration && isFinite(this.audio.duration)) {
+            this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, timeSec));
+          }
+        }
+      });
+    }
   }
 
   getCurrentTrack() {
+    if (window.playbackQueue && window.playbackQueue.activeQueue.length) {
+      return window.playbackQueue.getCurrentTrack();
+    }
     return this.queue[this.currentIndex] || this.tracks[0];
   }
 
@@ -344,8 +466,15 @@ class SpofyApp {
 
   async playFromList(list, index, options = {}) {
     if (!Array.isArray(list) || !list.length) return;
-    this.queue = [...list];
-    await this.loadTrack(index, true, options);
+    const ctxLabel = options.contextLabel || 'Tu música';
+    if (window.playbackQueue) {
+      window.playbackQueue.setQueue(list, index, ctxLabel);
+      this.queue = window.playbackQueue.activeQueue;
+      await this.loadTrack(window.playbackQueue.currentIndex, true, options);
+    } else {
+      this.queue = [...list];
+      await this.loadTrack(index, true, options);
+    }
   }
 
   async downloadSingleTrackOffline(track) {
@@ -358,15 +487,35 @@ class SpofyApp {
       await this.updateOfflineButtonState(track);
       this.showToast('Disponible sin internet');
     } catch (e) {
-      this.showToast('No se pudo guardar offline en este momento');
+      this.showToast(e.message || 'No se pudo guardar offline en este momento');
     }
   }
 
   async loadTrack(index, autoPlay = true, options = {}) {
-    if (!this.queue.length) this.queue = [...this.tracks];
-    if (index < 0) index = this.queue.length - 1;
-    if (index >= this.queue.length) index = 0;
-    this.currentIndex = index;
+    const loadToken = ++this._loadToken;
+
+    if (window.playbackQueue) {
+      if (!window.playbackQueue.activeQueue.length && this.tracks.length) {
+        window.playbackQueue.setQueue(this.tracks, 0, 'Tu música');
+      }
+      const len = window.playbackQueue.activeQueue.length;
+      if (!len) {
+        const mp = document.getElementById('mini-player');
+        if (mp) mp.classList.add('is-empty');
+        return;
+      }
+      if (index < 0) index = len - 1;
+      if (index >= len) index = 0;
+      window.playbackQueue.currentIndex = index;
+      window.playbackQueue.saveQueueState();
+      this.queue = window.playbackQueue.activeQueue;
+      this.currentIndex = index;
+    } else {
+      if (!this.queue.length) this.queue = [...this.tracks];
+      if (index < 0) index = this.queue.length - 1;
+      if (index >= this.queue.length) index = 0;
+      this.currentIndex = index;
+    }
 
     const rawTrack = this.getCurrentTrack();
     if (!rawTrack) {
@@ -374,20 +523,46 @@ class SpofyApp {
       if (mp) mp.classList.add('is-empty');
       return;
     }
+
     const track = this.findFullSupabaseMatch(rawTrack);
+    // Keep queue identity synchronized when a reliable full catalog match is found
+    if (track.id !== rawTrack.id && window.playbackQueue) {
+      window.playbackQueue.activeQueue[window.playbackQueue.currentIndex] = track;
+    }
     this._recordedPlayId = null;
 
     const mp = document.getElementById('mini-player');
     if (mp) mp.classList.remove('is-empty');
 
+    if (this.playerUI && autoPlay) {
+      this.playerUI.onPlaybackStateChanged(false, true);
+    }
+
+    // Resolve playable audio FIRST so cover/lyrics never delay playback start!
     const playableUrl = await window.storageEngine.resolvePlayableUrl(track);
-    const coverUrl = window.coverManager
-      ? await window.coverManager.resolveTrackCover(track)
-      : (await window.storageEngine.resolveCoverUrl(track.coverUrl)) || 'assets/bulby-tree-cover.png';
+    if (loadToken !== this._loadToken) {
+      if (playableUrl && playableUrl.startsWith('blob:')) {
+        try { URL.revokeObjectURL(playableUrl); } catch (_) {}
+      }
+      return;
+    }
+
+    // Revoke previous temporary audio blob URL safely
+    if (this._activeAudioBlobUrl && this._activeAudioBlobUrl !== playableUrl) {
+      try { URL.revokeObjectURL(this._activeAudioBlobUrl); } catch (_) {}
+      this._activeAudioBlobUrl = null;
+    }
+    if (playableUrl && playableUrl.startsWith('blob:')) {
+      this._activeAudioBlobUrl = playableUrl;
+    }
 
     if (playableUrl) {
+      this.audio.pause();
       this.audio.src = playableUrl;
-      this.audio.playbackRate = this.playbackSpeeds[this.speedIndex];
+      const spd = this.playerUI ? this.playerUI.playbackSpeed : 1;
+      this.audio.playbackRate = spd;
+      if ('preservesPitch' in this.audio) this.audio.preservesPitch = true;
+      if ('webkitPreservesPitch' in this.audio) this.audio.webkitPreservesPitch = true;
 
       // Restore saved playback position if requested from History
       if (options.resumeFromHistory && window.playbackHistory) {
@@ -396,7 +571,7 @@ class SpofyApp {
           this.audio.addEventListener(
             'loadedmetadata',
             () => {
-              if (resumeAt < (this.audio.duration || Infinity) - 5) {
+              if (loadToken === this._loadToken && resumeAt < (this.audio.duration || Infinity) - 5) {
                 this.audio.currentTime = resumeAt;
               }
             },
@@ -406,41 +581,57 @@ class SpofyApp {
       }
     }
 
+    // Start playback immediately without waiting for cover/lyrics
+    if (autoPlay && playableUrl) {
+      this.audio.play().catch((err) => {
+        if (loadToken === this._loadToken) {
+          console.warn('Autoplay note:', err);
+          if (this.playerUI) this.playerUI.onPlaybackStateChanged(false, false);
+        }
+      });
+    }
+
+    // Immediate UI metadata update
     document.getElementById('mini-title').textContent = track.title;
     document.getElementById('mini-artist').textContent = track.isPreview
-      ? `${track.artist} · Vista previa 30s`
+      ? `${track.artist} · Vista previa · ${Math.round(track.duration || 30)} s`
       : track.artist;
 
+    const immediateCover = window.coverManager
+      ? window.coverManager.getImmediateCoverUrl(track)
+      : (track.coverUrl || '');
+
     const miniCoverEl = document.getElementById('mini-cover');
-    const fpCoverEl = document.getElementById('fp-cover');
-    if (miniCoverEl) {
-      miniCoverEl.src = coverUrl;
-      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, coverUrl);
-    }
-    if (fpCoverEl) {
-      fpCoverEl.src = coverUrl;
-      if (window.coverManager) window.coverManager.bindImageFallback(fpCoverEl, coverUrl);
+    if (miniCoverEl && immediateCover) {
+      miniCoverEl.src = immediateCover;
+      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, immediateCover);
     }
 
-    document.getElementById('fp-title').textContent = track.title;
-    document.getElementById('fp-artist').textContent = track.artist;
-    document.getElementById('fp-album').textContent = track.isPreview
-      ? `${track.album || 'Tendencias'} · Vista Previa 30s`
-      : `${track.album || 'Spofy'}`;
-    document.getElementById('fp-total-time').textContent = this.formatTime(track.duration || 30);
+    if (this.playerUI) {
+      this.playerUI.onTrackLoaded(track, immediateCover);
+    }
 
     this.updateLikeButtons();
-    await this.updateOfflineButtonState(track);
     if (this.homeController) {
       this.homeController.updateActiveIndicators();
     }
 
-    if (autoPlay && playableUrl) {
-      try {
-        await this.audio.play();
-      } catch (err) {
-        console.warn('Autoplay note:', err);
-      }
+    // Resolve full-resolution cover asynchronously (guarding against stale track loads)
+    const coverUrl = window.coverManager
+      ? await window.coverManager.resolveTrackCover(track)
+      : (await window.storageEngine.resolveCoverUrl(track.coverUrl)) || immediateCover;
+
+    if (loadToken !== this._loadToken) return;
+
+    if (miniCoverEl && coverUrl && miniCoverEl.src !== coverUrl) {
+      miniCoverEl.src = coverUrl;
+      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, coverUrl);
+    }
+    if (this.playerUI) {
+      this.playerUI.onTrackLoaded(track, coverUrl);
+    }
+    if (window.mediaSessionBridge) {
+      window.mediaSessionBridge.updateMetadata(track, coverUrl);
     }
   }
 
@@ -460,15 +651,14 @@ class SpofyApp {
     }
   }
 
-  async nextTrack() {
-    if (!this.queue.length) return;
-    if (this.shuffle && this.queue.length > 1) {
-      let rand = Math.floor(Math.random() * this.queue.length);
-      if (rand === this.currentIndex) rand = (rand + 1) % this.queue.length;
-      await this.loadTrack(rand, true);
-    } else {
-      await this.loadTrack((this.currentIndex + 1) % this.queue.length, true);
+  async nextTrack(userInitiated = true) {
+    if (window.playbackQueue) {
+      const idx = window.playbackQueue.advanceNext(userInitiated);
+      if (idx >= 0) await this.loadTrack(idx, true);
+      return;
     }
+    if (!this.queue.length) return;
+    await this.loadTrack((this.currentIndex + 1) % this.queue.length, true);
   }
 
   async prevTrack() {
@@ -476,14 +666,23 @@ class SpofyApp {
       this.audio.currentTime = 0;
       return;
     }
+    if (window.playbackQueue) {
+      const idx = window.playbackQueue.goPrevious();
+      if (idx >= 0) await this.loadTrack(idx, true);
+      return;
+    }
+    if (!this.queue.length) return;
     await this.loadTrack((this.currentIndex - 1 + this.queue.length) % this.queue.length, true);
   }
 
   updatePlayIcons() {
     const playSvg = '<polygon points="6 4 20 12 6 20 6 4"/>';
     const pauseSvg = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
-    document.getElementById('mini-play-icon').innerHTML = this.isPlaying ? pauseSvg : playSvg;
-    document.getElementById('fp-play-icon').innerHTML = this.isPlaying ? pauseSvg : playSvg;
+    const miniIcon = document.getElementById('mini-play-icon');
+    if (miniIcon) miniIcon.innerHTML = this.isPlaying ? pauseSvg : playSvg;
+    if (this.playerUI) {
+      this.playerUI.onPlaybackStateChanged(this.isPlaying, false);
+    }
   }
 
   updateLikeButtons() {
@@ -494,28 +693,21 @@ class SpofyApp {
 
     if (miniBtn) {
       miniBtn.classList.toggle('is-liked', liked);
-      miniBtn.style.color = liked ? 'var(--sp-coral, #FF6B7A)' : 'var(--sp-warm-white, #FFFBEF)';
+      miniBtn.style.color = liked ? '#FF6B7A' : '#FFFBEF';
       const mSvg = miniBtn.querySelector('svg');
       if (mSvg) mSvg.setAttribute('fill', liked ? 'currentColor' : 'none');
     }
     if (fpBtn) {
-      fpBtn.style.color = liked ? 'var(--accent-coral)' : 'var(--text-primary)';
+      fpBtn.classList.toggle('is-liked', liked);
+      fpBtn.setAttribute('aria-pressed', String(liked));
       const fSvg = fpBtn.querySelector('svg');
       if (fSvg) fSvg.setAttribute('fill', liked ? 'currentColor' : 'none');
     }
   }
 
   async updateOfflineButtonState(track) {
-    const btn = document.getElementById('fp-offline-btn');
-    const blobId = track.blobId || `offline_${track.id}`;
-    const isCached =
-      (track.audioUrl && track.audioUrl.startsWith('idb://')) ||
-      (await window.storageEngine.hasBlob(blobId));
-
-    if (isCached) {
-      btn.textContent = '✓ Disponible Offline';
-    } else {
-      btn.textContent = '↓ Guardar Offline';
+    if (this.playerUI && track) {
+      await this.playerUI.updateOfflineCapsuleState(track);
     }
   }
 
@@ -656,17 +848,20 @@ class SpofyApp {
       container.querySelectorAll('.spofy-curated-pl').forEach((card) => {
         card.addEventListener('click', () => {
           const name = card.getAttribute('data-name');
-          this.queue = [...this.tracks];
-          this.loadTrack(0, true);
-          this.showToast(`Reproduciendo "${name}" ✨`);
+          this.playFromList(this.tracks, 0, { contextLabel: name });
+          this.showToast(`Reproduciendo "${name}"`);
         });
       });
 
       container.querySelectorAll('.custom-user-pl').forEach((card) => {
         card.addEventListener('click', () => {
-          this.queue = [...this.tracks];
-          this.loadTrack(0, true);
-          this.showToast('Reproduciendo tu playlist 🎧');
+          const plId = card.getAttribute('data-pl-id');
+          const pl = this.playlists.find((p) => p.id === plId);
+          const list = pl && Array.isArray(pl.trackIds) && pl.trackIds.length
+            ? this.tracks.filter((t) => pl.trackIds.includes(t.id))
+            : this.tracks;
+          this.playFromList(list.length ? list : this.tracks, 0, { contextLabel: pl ? pl.name : 'Tu Playlist' });
+          this.showToast(`Reproduciendo "${pl ? pl.name : 'Tu Playlist'}"`);
         });
       });
       return;
@@ -698,9 +893,8 @@ class SpofyApp {
       row.addEventListener('click', (e) => {
         if (e.target.closest('.btn-delete-track')) return;
         const id = row.getAttribute('data-lib-track');
-        this.queue = [...this.tracks];
-        const idx = this.queue.findIndex((x) => x.id === id);
-        this.loadTrack(idx >= 0 ? idx : 0, true);
+        const idx = this.tracks.findIndex((x) => x.id === id);
+        this.playFromList(this.tracks, idx >= 0 ? idx : 0, { contextLabel: 'Tu biblioteca' });
       });
     });
 
@@ -754,9 +948,8 @@ class SpofyApp {
     container.querySelectorAll('.list-row').forEach((row) => {
       row.addEventListener('click', () => {
         const id = row.getAttribute('data-fav-id');
-        this.queue = [...liked];
-        const idx = this.queue.findIndex((x) => x.id === id);
-        this.loadTrack(idx >= 0 ? idx : 0, true);
+        const idx = liked.findIndex((x) => x.id === id);
+        this.playFromList(liked, idx >= 0 ? idx : 0, { contextLabel: 'Tus favoritos' });
       });
     });
   }
@@ -788,10 +981,9 @@ class SpofyApp {
     containerEl.querySelectorAll('.list-row').forEach((row) => {
       row.addEventListener('click', () => {
         const idx = Number(row.getAttribute('data-live-idx'));
-        this.queue = [...trackList];
-        this.loadTrack(idx, true);
+        this.playFromList(trackList, idx, { contextLabel: showRanks ? 'Tendencias' : 'Resultados de búsqueda' });
         const chosen = trackList[idx];
-        this.showToast(`Reproduciendo "${chosen.title}" – ${chosen.artist} 🎵`);
+        this.showToast(`Reproduciendo "${chosen.title}" – ${chosen.artist}`);
       });
     });
   }
@@ -983,15 +1175,6 @@ class SpofyApp {
       });
     });
 
-    document.getElementById('fp-ask-bulby-track-btn').addEventListener('click', () => {
-      const cur = this.getCurrentTrack();
-      document.getElementById('full-player-modal').classList.remove('open');
-      openBulbyChat();
-      if (cur) {
-        this.sendBulbyMessage(`¿Qué música nueva sacó ${cur.artist}?`);
-      }
-    });
-
     // Explore Screen: Search & Live Charts Tabs
     const searchInput = document.getElementById('search-input');
     searchInput.addEventListener('input', (e) => this.performSearch(e.target.value, false));
@@ -1168,7 +1351,37 @@ class SpofyApp {
         if (personalInp) {
           personalInp.value = (window.storageEngine.config.userName || '').trim();
         }
+        const dynBgChk = document.getElementById('toggle-dynamic-bg');
+        if (dynBgChk && window.dynamicBackground) dynBgChk.checked = window.dynamicBackground.enabled;
+        const fmtChk = document.getElementById('toggle-format-badge');
+        if (fmtChk && window.audioMetadataInspector) fmtChk.checked = window.audioMetadataInspector.showFormatBadge;
         userSettingsModal.classList.add('open');
+      });
+    }
+
+    const dynBgToggle = document.getElementById('toggle-dynamic-bg');
+    if (dynBgToggle) {
+      dynBgToggle.addEventListener('change', (e) => {
+        if (window.dynamicBackground) {
+          window.dynamicBackground.setEnabled(e.target.checked);
+          const cur = this.getCurrentTrack();
+          const modal = document.getElementById('full-player-modal');
+          const coverSrc = document.getElementById('fp-cover')?.src || '';
+          if (modal && cur) window.dynamicBackground.applyToElement(modal, cur.id, coverSrc);
+        }
+      });
+    }
+
+    const fmtBadgeToggle = document.getElementById('toggle-format-badge');
+    if (fmtBadgeToggle) {
+      fmtBadgeToggle.addEventListener('change', (e) => {
+        if (window.audioMetadataInspector) {
+          window.audioMetadataInspector.setShowFormatBadge(e.target.checked);
+          const cur = this.getCurrentTrack();
+          if (this.playerUI && cur) {
+            this.playerUI.onTrackLoaded(cur, document.getElementById('fp-cover')?.src || '');
+          }
+        }
       });
     }
     if (closeUserSettingsBtn && userSettingsModal) {
@@ -1395,24 +1608,10 @@ class SpofyApp {
     document.getElementById('user-avatar-btn').addEventListener('click', handleBulbyAvatarTap);
     document.getElementById('search-avatar-btn').addEventListener('click', handleBulbyAvatarTap);
 
-    // Mini-Player & Full-Player Controls
-    document.getElementById('mini-open-full').addEventListener('click', () => {
-      const modal = document.getElementById('full-player-modal');
-      modal.style.transform = '';
-      modal.classList.add('open');
-    });
-    document.getElementById('fp-close-btn').addEventListener('click', () => {
-      const modal = document.getElementById('full-player-modal');
-      modal.style.transform = '';
-      modal.classList.remove('open');
-    });
-
-    // Swipe-down from top gesture to minimize Full-Screen Player
-    this.initPlayerSwipeDownGesture();
-
     // Real-time Microphone Voice Recognition for Bulby Chat & Search
     this.initVoiceRecognition();
 
+    // Mini-Player Controls (Full-Player controls & gestures are managed by PlayerUIController)
     document.getElementById('mini-play-btn').addEventListener('click', (e) => {
       e.stopPropagation();
       this.togglePlay();
@@ -1421,63 +1620,13 @@ class SpofyApp {
     if (miniNextBtn) {
       miniNextBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.nextTrack();
+        this.nextTrack(true);
       });
     }
-    document.getElementById('fp-play-btn').addEventListener('click', () => this.togglePlay());
-    document.getElementById('fp-next-btn').addEventListener('click', () => this.nextTrack());
-    document.getElementById('fp-prev-btn').addEventListener('click', () => this.prevTrack());
-
     document.getElementById('mini-like-btn').addEventListener('click', (e) => {
       e.stopPropagation();
       const cur = this.getCurrentTrack();
       if (cur) this.toggleTrackLike(cur.id);
-    });
-    document.getElementById('fp-like-btn').addEventListener('click', () => {
-      const cur = this.getCurrentTrack();
-      if (cur) this.toggleTrackLike(cur.id);
-    });
-
-    document.getElementById('fp-seek-slider').addEventListener('input', (e) => {
-      const dur = this.audio.duration || 200;
-      this.audio.currentTime = (Number(e.target.value) / 100) * dur;
-    });
-
-    document.getElementById('fp-shuffle-btn').addEventListener('click', (e) => {
-      this.shuffle = !this.shuffle;
-      e.currentTarget.style.color = this.shuffle ? 'var(--accent-lime)' : 'var(--text-primary)';
-      this.showToast(this.shuffle ? 'Aleatorio activado 🔀' : 'Aleatorio desactivado');
-    });
-
-    document.getElementById('fp-repeat-btn').addEventListener('click', (e) => {
-      const modes = ['off', 'all', 'one'];
-      this.repeatMode = modes[(modes.indexOf(this.repeatMode) + 1) % modes.length];
-      e.currentTarget.style.color = this.repeatMode !== 'off' ? 'var(--accent-lime)' : 'var(--text-primary)';
-      const labels = { off: 'Repetir desactivado', all: 'Repetir cola 🔁', one: 'Repetir canción 🔂' };
-      this.showToast(labels[this.repeatMode]);
-    });
-
-    document.getElementById('fp-speed-btn').addEventListener('click', (e) => {
-      this.speedIndex = (this.speedIndex + 1) % this.playbackSpeeds.length;
-      const spd = this.playbackSpeeds[this.speedIndex];
-      this.audio.playbackRate = spd;
-      e.currentTarget.textContent = `${spd}x Velocidad`;
-      this.showToast(`Velocidad: ${spd}x`);
-    });
-
-    document.getElementById('fp-offline-btn').addEventListener('click', async () => {
-      const track = this.getCurrentTrack();
-      if (!track) return;
-      this.showToast('Guardando audio en memoria Offline...');
-      try {
-        const blobId = await window.storageEngine.downloadTrackForOffline(track);
-        if (typeof blobId === 'string') track.blobId = blobId;
-        this.saveLocalState();
-        await this.updateOfflineButtonState(track);
-        this.showToast('¡Disponible sin internet! 📲');
-      } catch (e) {
-        this.showToast('Guardado en caché local');
-      }
     });
 
     // Cloud Settings Modal
