@@ -85,8 +85,12 @@ class SpofyApp {
     this._loadToken = 0;
     this._activeAudioBlobUrl = null;
     this.activeScreenId = 'screen-home';
+    this.savedScrollByScreen = {};
     this.homeController = null;
     this.playerUI = null;
+    this.searchController = null;
+    this.libraryController = null;
+    this.favoritesController = null;
   }
 
   async init() {
@@ -105,6 +109,18 @@ class SpofyApp {
     if (window.PlayerUIController) {
       this.playerUI = new window.PlayerUIController(this);
       this.playerUI.init();
+    }
+    if (window.SearchController) {
+      this.searchController = new window.SearchController(this);
+      this.searchController.init();
+    }
+    if (window.LibraryController) {
+      this.libraryController = new window.LibraryController(this);
+      this.libraryController.init();
+    }
+    if (window.FavoritesController) {
+      this.favoritesController = new window.FavoritesController(this);
+      this.favoritesController.init();
     }
     this.bindUIEvents();
     this.applyUserConfigToUI();
@@ -786,172 +802,32 @@ class SpofyApp {
     localStorage.setItem('spofy_user_liked_ids', JSON.stringify(Array.from(userLikedIds)));
 
     this.saveLocalState();
-    window.storageEngine.syncTrackToSupabase(t);
+    // Keep personal favorites local per device (never overwrite shared catalog table's global liked flag)
     this.updateLikeButtons();
+    if (t.liked && this.favoritesController) {
+      this.favoritesController.recordFavoriteAdded(t.id);
+    }
     if (this.homeController) {
       this.homeController.onFavoriteToggled(t.liked);
       this.homeController.renderCollection();
       this.homeController.renderBulbyRecommendations();
-    } else {
-      this.renderHomeTracks();
     }
     this.renderFavorites();
     this.showToast(t.liked ? 'Añadido a Favoritos' : 'Quitado de Favoritos');
   }
 
   async renderLibrary() {
-    const container = document.getElementById('library-list-container');
-    const uploadPane = document.getElementById('create-upload-pane');
-
-    if (this.libraryFilter === 'upload') {
-      uploadPane.style.display = 'block';
-      container.innerHTML = '';
+    if (this.libraryController) {
+      this.libraryController.render();
       return;
     }
-    uploadPane.style.display = 'none';
-
-    if (this.libraryFilter === 'spofy_playlists') {
-      const spofyHtml = SPOFY_CURATED_PLAYLISTS.map(
-        (pl) => `
-        <div class="suggestion-card spofy-curated-pl" data-query="${pl.query}" data-name="${pl.name}">
-          <div class="suggestion-left">
-            <div class="suggestion-thumb" style="background:${pl.bg}; display:flex; align-items:center; justify-content:center; font-size:30px;">
-              ${pl.emoji}
-            </div>
-            <div>
-              <div class="suggestion-title">${pl.name}</div>
-              <div class="suggestion-sub">${pl.subtitle}</div>
-            </div>
-          </div>
-          <button class="play-circle-lime">▶</button>
-        </div>`
-      ).join('');
-
-      const customHtml = this.playlists
-        .map(
-          (pl) => `
-        <div class="suggestion-card custom-user-pl" data-pl-id="${pl.id}">
-          <div class="suggestion-left">
-            <img class="suggestion-thumb" src="assets/app-icon.png" alt="${pl.name}" />
-            <div>
-              <div class="suggestion-title">${pl.name}</div>
-              <div class="suggestion-sub">${pl.subtitle || 'Tu Playlist en Spofy'}</div>
-            </div>
-          </div>
-          <button class="play-circle-lime">▶</button>
-        </div>`
-        )
-        .join('');
-
-      container.innerHTML = customHtml + spofyHtml;
-
-      container.querySelectorAll('.spofy-curated-pl').forEach((card) => {
-        card.addEventListener('click', () => {
-          const name = card.getAttribute('data-name');
-          this.playFromList(this.tracks, 0, { contextLabel: name });
-          this.showToast(`Reproduciendo "${name}"`);
-        });
-      });
-
-      container.querySelectorAll('.custom-user-pl').forEach((card) => {
-        card.addEventListener('click', () => {
-          const plId = card.getAttribute('data-pl-id');
-          const pl = this.playlists.find((p) => p.id === plId);
-          const list = pl && Array.isArray(pl.trackIds) && pl.trackIds.length
-            ? this.tracks.filter((t) => pl.trackIds.includes(t.id))
-            : this.tracks;
-          this.playFromList(list.length ? list : this.tracks, 0, { contextLabel: pl ? pl.name : 'Tu Playlist' });
-          this.showToast(`Reproduciendo "${pl ? pl.name : 'Tu Playlist'}"`);
-        });
-      });
-      return;
-    }
-
-    // Tu Nube (Supabase tracks)
-    const rows = await Promise.all(
-      this.tracks.map(async (t) => {
-        const cover = (await window.storageEngine.resolveCoverUrl(t.coverUrl)) || 'assets/app-icon.png';
-        const safeTitle = this.escapeHtml(t.title);
-        const safeArtist = this.escapeHtml(t.artist);
-        const safeAlbum = t.album ? ` · ${this.escapeHtml(t.album)}` : '';
-        return `
-        <div class="list-row" data-lib-track="${this.escapeHtml(t.id)}">
-          <div class="list-row-left">
-            <img class="list-thumb" src="${this.escapeHtml(cover)}" alt="${safeTitle}" onerror="this.onerror=null;this.src='assets/app-icon.png';" />
-            <div class="list-meta">
-              <div class="list-title">${safeTitle}</div>
-              <div class="list-sub">${safeArtist}${safeAlbum} · ${this.formatTime(t.duration)}</div>
-            </div>
-          </div>
-          ${this.isListenerMode ? '' : `<button class="icon-btn btn-delete-track admin-only" data-del-id="${this.escapeHtml(t.id)}" title="Eliminar" style="color:var(--accent-coral);">🗑</button>`}
-        </div>`;
-      })
-    );
-    container.innerHTML = rows.join('');
-
-    container.querySelectorAll('.list-row').forEach((row) => {
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-delete-track')) return;
-        const id = row.getAttribute('data-lib-track');
-        const idx = this.tracks.findIndex((x) => x.id === id);
-        this.playFromList(this.tracks, idx >= 0 ? idx : 0, { contextLabel: 'Tu biblioteca' });
-      });
-    });
-
-    container.querySelectorAll('.btn-delete-track').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = btn.getAttribute('data-del-id');
-        if (this.tracks.length <= 1) {
-          this.showToast('Conserva al menos 1 canción en tu biblioteca');
-          return;
-        }
-        this.tracks = this.tracks.filter((t) => t.id !== id);
-        this.saveLocalState();
-        this.renderAll();
-        this.showToast('Canción eliminada');
-      });
-    });
   }
 
   async renderFavorites() {
-    const liked = this.tracks.filter((t) => t.liked);
-    document.getElementById('liked-count-subtitle').textContent = `${liked.length} ${liked.length === 1 ? 'canción' : 'canciones'}`;
-    const container = document.getElementById('favorites-tracks-list');
-
-    if (!liked.length) {
-      container.innerHTML = `<p style="font-size:13px; color:var(--text-secondary);">Toca el corazón ♡ en cualquier canción para guardarla aquí.</p>`;
+    if (this.favoritesController) {
+      this.favoritesController.render();
       return;
     }
-
-    const rows = await Promise.all(
-      liked.map(async (t) => {
-        const cover = (await window.storageEngine.resolveCoverUrl(t.coverUrl)) || 'assets/app-icon.png';
-        const safeTitle = this.escapeHtml(t.title);
-        const safeArtist = this.escapeHtml(t.artist);
-        const safeAlbum = this.escapeHtml(t.album || 'Spofy');
-        return `
-        <div class="list-row" data-fav-id="${this.escapeHtml(t.id)}">
-          <div class="list-row-left">
-            <img class="list-thumb" src="${this.escapeHtml(cover)}" alt="${safeTitle}" onerror="this.onerror=null;this.src='assets/app-icon.png';" />
-            <div class="list-meta">
-              <div class="list-title">${safeTitle}</div>
-              <div class="list-sub">${safeArtist} · ${safeAlbum}</div>
-            </div>
-          </div>
-          <span style="color:var(--accent-coral); font-size:18px;">♥</span>
-        </div>`;
-      })
-    );
-
-    container.innerHTML = rows.join('');
-    container.querySelectorAll('.list-row').forEach((row) => {
-      row.addEventListener('click', () => {
-        const id = row.getAttribute('data-fav-id');
-        const idx = liked.findIndex((x) => x.id === id);
-        this.playFromList(liked, idx >= 0 ? idx : 0, { contextLabel: 'Tus favoritos' });
-      });
-    });
   }
 
   // ==================== EXPLORE & LIVE CHARTS / NEW RELEASES ====================
@@ -1111,13 +987,13 @@ class SpofyApp {
   switchScreen(targetId) {
     const scroller = document.querySelector('.screen-container');
 
-    // Save Home scroll position when leaving Home
-    if (this.activeScreenId === 'screen-home' && targetId !== 'screen-home' && scroller && this.homeController) {
-      this.homeController.savedScrollTop = scroller.scrollTop;
+    // Save current screen scroll position
+    if (scroller && this.activeScreenId) {
+      this.savedScrollByScreen[this.activeScreenId] = scroller.scrollTop;
     }
 
-    // Tapping active Inicio scrolls smoothly back to top
-    if (this.activeScreenId === 'screen-home' && targetId === 'screen-home' && scroller) {
+    // Tapping active tab scrolls smoothly back to top
+    if (this.activeScreenId === targetId && scroller) {
       scroller.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -1133,11 +1009,20 @@ class SpofyApp {
     this.activeScreenId = targetId;
 
     if (this.homeController) {
-      const isHome = targetId === 'screen-home';
-      this.homeController.setHomeVisible(isHome);
-      if (scroller) {
-        scroller.scrollTop = isHome ? this.homeController.savedScrollTop : 0;
-      }
+      this.homeController.setHomeVisible(targetId === 'screen-home');
+    }
+    if (this.searchController) {
+      this.searchController.setVisible(targetId === 'screen-search');
+    }
+    if (targetId === 'screen-library' && this.libraryController) {
+      this.libraryController.render();
+    }
+    if (targetId === 'screen-favorites' && this.favoritesController) {
+      this.favoritesController.render();
+    }
+
+    if (scroller) {
+      scroller.scrollTop = this.savedScrollByScreen[targetId] || 0;
     }
   }
 
@@ -1175,85 +1060,17 @@ class SpofyApp {
       });
     });
 
-    // Explore Screen: Search & Live Charts Tabs
-    const searchInput = document.getElementById('search-input');
-    searchInput.addEventListener('input', (e) => this.performSearch(e.target.value, false));
-    searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.performSearch(e.target.value, true);
-    });
-    document.getElementById('btn-search-online').addEventListener('click', () => {
-      this.performSearch(searchInput.value || 'Junior H', true);
-    });
-    document.getElementById('btn-clear-search').addEventListener('click', () => {
-      searchInput.value = '';
-      this.loadExploreTab('genres');
-    });
-
-    document.querySelectorAll('#explore-mode-pills .pill').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        document.querySelectorAll('#explore-mode-pills .pill').forEach((p) => p.classList.remove('active'));
-        pill.classList.add('active');
-        this.loadExploreTab(pill.getAttribute('data-explore'));
-      });
-    });
-
-    document.querySelectorAll('#search-categories-grid .genre-tile').forEach((tile) => {
-      tile.addEventListener('click', () => {
-        const genre = tile.getAttribute('data-genre');
-        searchInput.value = genre;
-        this.performSearch(genre, true);
-      });
-    });
-
-    // Legacy mood cards selector (moved to Home in Phase 2 — safely guarded)
-    document.querySelectorAll('#mood-cards-grid .mood-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        const expr = card.getAttribute('data-expr');
-        if (expr) this.setBulbyExpression(expr);
-      });
-    });
-
-    // Library Filter Pills & Upload Audio
-    document.querySelectorAll('#library-filter-pills .pill').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        document.querySelectorAll('#library-filter-pills .pill').forEach((p) => p.classList.remove('active'));
-        pill.classList.add('active');
-        this.libraryFilter = pill.getAttribute('data-lib');
-        this.renderLibrary();
-      });
-    });
-
-    document.getElementById('btn-toggle-create-drawer').addEventListener('click', () => {
-      const dr = document.getElementById('create-playlist-drawer');
-      dr.style.display = dr.style.display === 'none' ? 'block' : 'none';
-    });
-
-    document.getElementById('btn-submit-playlist').addEventListener('click', () => {
-      const inp = document.getElementById('playlist-name-input');
-      const name = inp.value.trim() || 'Mi Playlist Spofy';
-      this.playlists.unshift({
-        id: `pl_${Date.now()}`,
-        name,
-        subtitle: `Playlist · ${this.tracks.length} canciones`,
-        trackIds: this.tracks.map((t) => t.id)
-      });
-      this.saveLocalState();
-      inp.value = '';
-      document.getElementById('create-playlist-drawer').style.display = 'none';
-      this.renderLibrary();
-      this.showToast(`Playlist "${name}" creada 🌿`);
-    });
-
+    // Admin quick upload entry point
     const goUpload = () => {
       this.switchScreen('screen-library');
-      document.querySelectorAll('#library-filter-pills .pill').forEach((p) => {
-        p.classList.toggle('active', p.getAttribute('data-lib') === 'upload');
-      });
-      this.libraryFilter = 'upload';
-      this.renderLibrary();
+      if (this.libraryController) {
+        this.libraryController.setTab('upload');
+      }
     };
-    document.getElementById('btn-open-upload-quick').addEventListener('click', goUpload);
-    document.getElementById('home-upload-link').addEventListener('click', goUpload);
+    const upQuick = document.getElementById('btn-open-upload-quick');
+    if (upQuick) upQuick.addEventListener('click', goUpload);
+    const homeUp = document.getElementById('home-upload-link');
+    if (homeUp) homeUp.addEventListener('click', goUpload);
 
     // Automatic ID3 / FLAC Metadata Extraction on File Selection
     document.getElementById('audio-cover-input').addEventListener('change', (e) => {
@@ -1605,8 +1422,8 @@ class SpofyApp {
       this.showToast('🔒 Modo Editor bloqueado (Vista Usuario)');
     });
 
-    document.getElementById('user-avatar-btn').addEventListener('click', handleBulbyAvatarTap);
-    document.getElementById('search-avatar-btn').addEventListener('click', handleBulbyAvatarTap);
+    const userAv = document.getElementById('user-avatar-btn');
+    if (userAv) userAv.addEventListener('click', handleBulbyAvatarTap);
 
     // Real-time Microphone Voice Recognition for Bulby Chat & Search
     this.initVoiceRecognition();
@@ -1781,6 +1598,9 @@ class SpofyApp {
       if (searchMicBtn) searchMicBtn.classList.toggle('listening', listening && this.activeVoiceTarget === 'search');
       if (liveBanner) liveBanner.classList.toggle('active', listening && this.activeVoiceTarget === 'chat');
       if (this.homeController) this.homeController.onVoiceStateChanged(listening);
+      if (this.searchController && this.activeVoiceTarget === 'search') {
+        this.searchController.onVoiceState(listening);
+      }
     };
 
     this.recognition.onstart = () => {
@@ -1810,6 +1630,7 @@ class SpofyApp {
       } else {
         const sInp = document.getElementById('search-input');
         if (sInp) sInp.value = latestTranscript;
+        if (this.searchController) this.searchController.onVoiceState(true, latestTranscript);
       }
 
       if (finalTxt.trim()) {
@@ -1818,8 +1639,8 @@ class SpofyApp {
         if (this.activeVoiceTarget === 'chat') {
           document.getElementById('bulby-chat-input').value = '';
           this.sendBulbyMessage(queryToRun);
-        } else {
-          this.performSearch(queryToRun, true);
+        } else if (this.searchController) {
+          this.searchController.handleVoiceQuery(queryToRun);
         }
       }
     };
@@ -1838,8 +1659,8 @@ class SpofyApp {
         if (this.activeVoiceTarget === 'chat') {
           document.getElementById('bulby-chat-input').value = '';
           this.sendBulbyMessage(q);
-        } else {
-          this.performSearch(q, true);
+        } else if (this.searchController) {
+          this.searchController.handleVoiceQuery(q);
         }
       } else {
         setMicUI(false);
