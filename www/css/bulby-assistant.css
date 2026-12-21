@@ -15,10 +15,10 @@ body.bulby-open .mini-player {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   z-index: 58;
-  background: radial-gradient(ellipse at 74% 18%, rgba(31, 182, 120, 0.24) 0%, #073329 44%, #00251F 100%);
+  background-color: #00251F;
+  background-image: radial-gradient(ellipse at 74% 18%, #0E5844 0%, #073329 44%, #00251F 100%);
   display: flex;
   flex-direction: column;
   transform: translateY(100%);
@@ -223,7 +223,7 @@ body.bulby-open .mini-player {
 .ba-chat-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 16px 158px 16px;
+  padding: 6px 16px 180px 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -572,8 +572,11 @@ body.bulby-open .mini-player {
 .bulby-voice-screen {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 70;
-  background: radial-gradient(ellipse at 50% 40%, rgba(31, 182, 120, 0.3) 0%, #062F26 52%, #00211B 100%);
+  background-color: #00211B;
+  background-image: radial-gradient(ellipse at 50% 40%, #0F5E48 0%, #062F26 52%, #00211B 100%);
   display: none;
   flex-direction: column;
   justify-content: space-between;
