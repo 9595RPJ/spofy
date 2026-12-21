@@ -1203,6 +1203,14 @@
 
         <!-- Herramientas -->
         <h2 class="p6-section-heading">Herramientas</h2>
+        <button type="button" class="p6-row" id="adm-row-admins" style="display:none;">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="p6-row-title">Administradores</span>
+          </span>
+          <span class="p6-row-right"><span class="p6-status-pill">Principal</span><span>›</span></span>
+        </button>
+
         <button type="button" class="p6-row" id="adm-row-manage-songs">
           <span class="p6-row-left">
             <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
@@ -1263,27 +1271,68 @@
       </div>
     </div>
 
-    <!-- ==================== SERVER-BACKED ADMIN AUTHENTICATION MODAL ==================== -->
-    <div class="modal-overlay" id="admin-auth-modal">
-      <div class="modal-sheet" style="max-width: 360px; margin: auto; border-radius: 24px; border: 1.5px solid var(--accent-mint); padding: 22px 20px;">
-        <div class="section-header" style="margin-bottom: 8px;">
-          <h3 class="section-title">Acceso administrativo</h3>
-          <button type="button" class="icon-btn" id="btn-close-admin-auth" aria-label="Cerrar">✕</button>
+    <!-- ==================== CUSTOM SPOFY USERNAME + 4-DIGIT NIP ADMIN AUTH MODAL ==================== -->
+    <div class="modal-overlay" id="admin-auth-modal" role="dialog" aria-modal="true" aria-label="Acceso administrativo">
+      <div class="modal-sheet adm-nip-sheet">
+        <div class="adm-nip-hero">
+          <div class="ba-brand-center" style="margin-bottom:4px;">
+            <svg width="22" height="18" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+              <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+              <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+              <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+              <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+              <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+            </svg>
+            <span class="ba-brand-word" style="font-size:19px;">Spofy</span>
+          </div>
+
+          <div class="adm-nip-bulby-wrap">
+            <div id="adm-auth-bulby" style="width:100%; height:100%;"></div>
+            <span class="adm-nip-shield" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+          </div>
+
+          <h3 class="section-title" style="font-size:20px; margin-top:2px;">Acceso administrativo</h3>
         </div>
-        <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px; line-height:1.4;">
-          Inicia sesión con tu cuenta autorizada de administrador en Supabase Auth. El rol se valida directamente en el servidor.
-        </p>
-        <div class="form-group">
-          <label class="form-label">Correo electrónico</label>
-          <input type="email" id="adm-auth-email" class="form-input" placeholder="admin@tu-correo.com" autocomplete="username" />
+
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" for="adm-auth-username">Usuario</label>
+          <input type="text" id="adm-auth-username" class="form-input" placeholder="Nombre de usuario" autocomplete="off" autocapitalize="words" />
         </div>
-        <div class="form-group">
-          <label class="form-label">Contraseña</label>
-          <input type="password" id="adm-auth-pass" class="form-input" placeholder="••••••••" autocomplete="current-password" />
+
+        <div style="text-align:center;">
+          <span class="form-label" style="display:block; margin-bottom:2px;">NIP de 4 dígitos</span>
+          <div class="adm-nip-dots" id="adm-nip-dots" aria-label="Indicadores de NIP">
+            <span class="adm-nip-dot"></span>
+            <span class="adm-nip-dot"></span>
+            <span class="adm-nip-dot"></span>
+            <span class="adm-nip-dot"></span>
+          </div>
         </div>
-        <p id="adm-auth-error" style="font-size:12px; color:#FF6B7A; min-height:16px; margin-bottom:10px;"></p>
-        <button type="button" class="btn-primary-emerald" id="btn-submit-admin-auth" style="margin-bottom:10px;">Iniciar sesión administrativa</button>
-        <button type="button" class="p4-sec-link" id="btn-adm-recover" style="width:100%; text-align:center; font-size:12.5px;">Recuperar contraseña</button>
+
+        <p id="adm-auth-error" style="font-size:12px; color:#FF6B7A; text-align:center; min-height:17px; margin-bottom:8px;"></p>
+
+        <!-- Custom Numeric Keypad -->
+        <div class="adm-keypad" id="adm-nip-keypad">
+          <button type="button" class="adm-key-btn" data-digit="1">1</button>
+          <button type="button" class="adm-key-btn" data-digit="2">2</button>
+          <button type="button" class="adm-key-btn" data-digit="3">3</button>
+          <button type="button" class="adm-key-btn" data-digit="4">4</button>
+          <button type="button" class="adm-key-btn" data-digit="5">5</button>
+          <button type="button" class="adm-key-btn" data-digit="6">6</button>
+          <button type="button" class="adm-key-btn" data-digit="7">7</button>
+          <button type="button" class="adm-key-btn" data-digit="8">8</button>
+          <button type="button" class="adm-key-btn" data-digit="9">9</button>
+          <button type="button" class="adm-key-btn is-aux" id="adm-key-clear">Borrar</button>
+          <button type="button" class="adm-key-btn" data-digit="0">0</button>
+          <button type="button" class="adm-key-btn is-aux" id="adm-key-back" aria-label="Borrar último dígito">⌫</button>
+        </div>
+
+        <div class="adm-nip-actions">
+          <button type="button" class="fav-shuffle-btn" id="btn-close-admin-auth" style="height:44px; font-size:14px;">Cancelar</button>
+          <button type="button" class="fav-play-btn" id="btn-submit-admin-auth" style="height:44px; font-size:14px;">Ingresar</button>
+        </div>
       </div>
     </div>
 
