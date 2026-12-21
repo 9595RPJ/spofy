@@ -419,10 +419,11 @@
         this.context.lastDraftTitle = 'Ruta nocturna';
         this.context.lastMood = 'calma';
         const durTxt = this.formatTotalDuration(pool);
+        const trackWord = pool.length === 1 ? 'canción' : 'canciones';
         return {
           bulbyState: 'happy',
           text: `Empezamos suave y subimos el ritmo. ¿Qué te parecen estas${durTxt ? ` (${durTxt})` : ''}?`,
-          card: { title: 'Ruta nocturna', subtitle: `${pool.length} canciones${durTxt ? ` · ${durTxt}` : ''}`, banner: CARD_BANNERS.night_road, tracks: pool },
+          card: { title: 'Ruta nocturna', subtitle: `${pool.length} ${trackWord}${durTxt ? ` · ${durTxt}` : ''}`, banner: CARD_BANNERS.night_road, tracks: pool },
           suggestions: [
             { label: 'Más animada', prompt: 'Más animada' },
             { label: 'Guardar playlist', action: 'save_playlist' }
