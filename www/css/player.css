@@ -1,0 +1,724 @@
+/* Spofy Phase 3 – Full-Screen Musical Player (OPCIÓN A – Left Reference) */
+
+.full-player-modal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 65;
+  background: radial-gradient(ellipse at 50% 24%, #0E5844 0%, #073329 52%, #00251F 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top, 12px)) 20px max(18px, env(safe-area-inset-bottom, 18px)) 20px;
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease, background 550ms ease;
+  overflow: hidden;
+}
+
+.full-player-modal.open {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.full-player-modal.dragging {
+  transition: none !important;
+}
+
+/* 01. Top Header */
+.fp-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.fp-header-btn {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: #FFFBEF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 160ms ease;
+}
+
+.fp-header-btn:active {
+  transform: scale(0.88);
+  opacity: 0.78;
+}
+
+.fp-brand-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.fp-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.fp-brand-wordmark {
+  font-size: 21px;
+  font-weight: 900;
+  color: #FFFBEF;
+  letter-spacing: -0.4px;
+  line-height: 1;
+}
+
+/* 02. Dynamic Playback Context */
+.fp-context-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: #A9D9C4;
+  margin-top: 3px;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-timer-chip {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(197, 245, 66, 0.16);
+  color: #C5F542;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fp-timer-chip.visible {
+  display: inline-flex;
+}
+
+/* 03. Hero Cover Stage (Square 1:1, 88–92% width, height-safe) */
+.fp-artwork-stage {
+  position: relative;
+  width: min(88vw, 43dvh, 360px);
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  margin: auto;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #083329;
+  box-shadow: 0 22px 46px rgba(0, 12, 10, 0.55);
+  transition: transform 280ms ease;
+  cursor: pointer;
+}
+
+.full-player-modal:not(.open) .fp-artwork-stage {
+  transform: scale(0.88);
+}
+
+.fp-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 280ms ease;
+}
+
+.fp-cover-img.is-swapping {
+  opacity: 0.2;
+}
+
+/* Double-tap coral heart burst */
+.fp-heart-burst {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 240ms ease, transform 280ms cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.fp-heart-burst.pop {
+  opacity: 0.96;
+  transform: scale(1.12);
+}
+
+/* 17. Synchronized Lyrics Overlay inside Artwork Stage */
+.fp-lyrics-view {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 26, 21, 0.94);
+  backdrop-filter: blur(12px);
+  display: none;
+  flex-direction: column;
+  padding: 14px 16px;
+  z-index: 5;
+}
+
+.fp-lyrics-view.open {
+  display: flex;
+}
+
+.fp-lyrics-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.fp-lyrics-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #C5F542;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.fp-lyrics-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 4px 28px 4px;
+  scroll-behavior: smooth;
+}
+
+.fp-lyrics-scroll::-webkit-scrollbar {
+  width: 0;
+}
+
+.fp-lyric-line {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: rgba(207, 242, 216, 0.45);
+  padding: 7px 4px;
+  border-radius: 10px;
+  transition: color 200ms ease, transform 200ms ease;
+}
+
+.fp-lyric-line.synced {
+  cursor: pointer;
+}
+
+.fp-lyric-line.active {
+  color: #C5F542;
+  transform: scale(1.02);
+  transform-origin: left center;
+}
+
+.fp-lyric-line.plain {
+  color: #FFFBEF;
+  font-size: 16px;
+}
+
+.fp-lyrics-resync-btn {
+  display: none;
+  align-self: center;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  border: 1px solid #C5F542;
+  background: rgba(14, 62, 51, 0.95);
+  color: #C5F542;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fp-lyrics-resync-btn.visible {
+  display: inline-flex;
+}
+
+/* 04 & 05. Track Info + Equalizer + Favorites / Add-to-Playlist */
+.fp-bottom-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fp-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fp-info-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-title-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fp-title {
+  font-size: clamp(22px, 6.2vw, 29px);
+  font-weight: 900;
+  color: #FFFBEF;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 08. 4-Bar Animated Lime Equalizer (transform: scaleY only) */
+.fp-title-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.fp-title-eq span {
+  width: 3.2px;
+  height: 15px;
+  border-radius: 2px;
+  background: #C5F542;
+  transform-origin: bottom center;
+  transform: scaleY(0.28);
+  animation: fpEqScale 0.72s ease-in-out infinite alternate;
+}
+
+.fp-title-eq span:nth-child(2) { animation-delay: 0.14s; }
+.fp-title-eq span:nth-child(3) { animation-delay: 0.3s; }
+.fp-title-eq span:nth-child(4) { animation-delay: 0.45s; }
+
+.fp-title-eq.paused span {
+  animation-play-state: paused;
+  transform: scaleY(0.28);
+}
+
+@keyframes fpEqScale {
+  0% { transform: scaleY(0.25); }
+  100% { transform: scaleY(1); }
+}
+
+.fp-artist-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  min-width: 0;
+}
+
+.fp-artist {
+  font-size: clamp(15px, 4.4vw, 18.5px);
+  font-weight: 700;
+  color: #9ED1BC;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-format-badge,
+.fp-preview-badge {
+  display: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.fp-format-badge {
+  background: rgba(169, 232, 108, 0.14);
+  color: #A9E86C;
+}
+
+.fp-format-badge.visible {
+  display: inline-flex;
+}
+
+.fp-preview-badge {
+  background: rgba(255, 107, 122, 0.18);
+  color: #FF9082;
+}
+
+.fp-preview-badge.visible {
+  display: inline-flex;
+}
+
+.fp-info-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.fp-action-icon-btn {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: #FFFBEF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 140ms ease, color 160ms ease;
+}
+
+.fp-action-icon-btn:active {
+  transform: scale(0.86);
+}
+
+.fp-action-icon-btn.is-liked {
+  color: #FF6B7A;
+}
+
+/* 06 & 07. Custom Progress Bar + Times */
+.fp-progress-block {
+  width: 100%;
+}
+
+.fp-progress-touch-zone {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.fp-progress-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(158, 209, 188, 0.24);
+  overflow: hidden;
+}
+
+.fp-buffered-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: rgba(158, 209, 188, 0.28);
+  border-radius: 99px;
+}
+
+.fp-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: #C5F542;
+  border-radius: 99px;
+}
+
+.fp-progress-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #C5F542;
+  transform: translate(-50%, -50%) scale(1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 130ms ease;
+  pointer-events: none;
+}
+
+.fp-progress-touch-zone.is-scrubbing .fp-progress-thumb {
+  transform: translate(-50%, -50%) scale(1.42);
+}
+
+.fp-times-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #9ED1BC;
+  margin-top: 2px;
+}
+
+/* 08. Main 5 Controls */
+.fp-main-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.fp-ctrl-btn {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border: none;
+  background: transparent;
+  color: #FFFBEF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 140ms ease, color 160ms ease;
+}
+
+.fp-ctrl-btn:active {
+  transform: scale(0.88);
+}
+
+.fp-ctrl-btn.is-muted {
+  color: rgba(207, 242, 216, 0.55);
+}
+
+.fp-ctrl-btn.is-active {
+  color: #C5F542;
+}
+
+.fp-repeat-one-badge {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 900;
+  color: #00251F;
+  background: #C5F542;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  top: 5px;
+  right: 5px;
+}
+
+.fp-ctrl-btn.is-repeat-one .fp-repeat-one-badge {
+  display: inline-flex;
+}
+
+.fp-play-circle-big {
+  width: clamp(68px, 19vw, 78px);
+  height: clamp(68px, 19vw, 78px);
+  border-radius: 50%;
+  border: none;
+  background: #FFFBEF;
+  color: #0B2E28;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 15, 12, 0.45);
+  transition: transform 140ms ease;
+}
+
+.fp-play-circle-big:active {
+  transform: scale(0.92);
+}
+
+.fp-play-circle-big.is-loading svg {
+  animation: fpSpin 0.9s linear infinite;
+}
+
+@keyframes fpSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 09. Compact Bottom Capsule — OPCIÓN A (Left Reference) */
+.fp-compact-capsule {
+  width: 96%;
+  margin: 4px auto 0 auto;
+  height: 46px;
+  background: rgba(11, 61, 49, 0.88);
+  border: 1px solid rgba(87, 199, 163, 0.22);
+  border-radius: 999px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  overflow: hidden;
+}
+
+.fp-capsule-btn {
+  position: relative;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: #FFFBEF;
+  font-family: inherit;
+  font-size: clamp(11.5px, 3.3vw, 13px);
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 0 6px;
+  white-space: nowrap;
+  transition: background 150ms ease, color 160ms ease;
+}
+
+.fp-capsule-btn:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 24%;
+  bottom: 24%;
+  width: 1px;
+  background: rgba(169, 232, 108, 0.22);
+}
+
+.fp-capsule-btn:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fp-capsule-btn.is-saved {
+  color: #C5F542;
+}
+
+/* ==================== PHASE 3 BOTTOM SHEETS (Options, Speed, Queue, Timer, Info, Playlist) ==================== */
+.fp-sheet-option {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #FFFBEF;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  padding: 12px 10px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms ease;
+}
+
+.fp-sheet-option:active,
+.fp-sheet-option:hover {
+  background: rgba(31, 182, 120, 0.16);
+}
+
+.fp-sheet-option-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fp-sheet-option-right {
+  font-size: 12px;
+  font-weight: 800;
+  color: #C5F542;
+}
+
+.speed-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.speed-opt-btn {
+  padding: 11px 6px;
+  border-radius: 14px;
+  background: #0F3830;
+  border: 1.5px solid rgba(87, 199, 163, 0.22);
+  color: #FFFBEF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.speed-opt-btn.active {
+  background: rgba(197, 245, 66, 0.2);
+  border-color: #C5F542;
+  color: #C5F542;
+}
+
+.tech-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.tech-info-card {
+  background: rgba(15, 56, 48, 0.85);
+  border: 1px solid rgba(87, 199, 163, 0.18);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.tech-info-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9ED1BC;
+  margin-bottom: 2px;
+}
+
+.tech-info-value {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFFBEF;
+}
+
+.queue-drag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: rgba(15, 56, 48, 0.55);
+  margin-bottom: 6px;
+}
+
+.queue-move-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Short screen adaptations so bottom compact capsule is never clipped */
+@media (max-height: 700px) {
+  .fp-artwork-stage {
+    width: min(76vw, 36dvh, 270px);
+    border-radius: 20px;
+  }
+  .fp-bottom-stack {
+    gap: 8px;
+  }
+  .fp-play-circle-big {
+    width: 62px;
+    height: 62px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .full-player-modal,
+  .fp-artwork-stage,
+  .fp-cover-img,
+  .fp-title-eq span {
+    animation: none !important;
+    transition: none !important;
+  }
+}
