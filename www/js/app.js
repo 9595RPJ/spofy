@@ -91,6 +91,7 @@ class SpofyApp {
     this.searchController = null;
     this.libraryController = null;
     this.favoritesController = null;
+    this.bulbyChat = null;
   }
 
   async init() {
@@ -121,6 +122,10 @@ class SpofyApp {
     if (window.FavoritesController) {
       this.favoritesController = new window.FavoritesController(this);
       this.favoritesController.init();
+    }
+    if (window.BulbyChatController) {
+      this.bulbyChat = new window.BulbyChatController(this);
+      this.bulbyChat.init();
     }
     this.bindUIEvents();
     this.applyUserConfigToUI();
@@ -807,6 +812,9 @@ class SpofyApp {
     if (t.liked && this.favoritesController) {
       this.favoritesController.recordFavoriteAdded(t.id);
     }
+    if (t.liked && window.bulbyMemory) {
+      window.bulbyMemory.recordSignal('favorite', t);
+    }
     if (this.homeController) {
       this.homeController.onFavoriteToggled(t.liked);
       this.homeController.renderCollection();
@@ -1034,31 +1042,13 @@ class SpofyApp {
       });
     });
 
-    // Bulby Chat Modal open/close & messages
-    const openBulbyChat = () => document.getElementById('bulby-chat-modal').classList.add('open');
-    const closeBulbyChat = () => document.getElementById('bulby-chat-modal').classList.remove('open');
+    // Full-Screen Bulby Assistant open/close (Phase 5)
+    const openBulbyChat = () => {
+      if (this.bulbyChat) this.bulbyChat.open();
+    };
 
     const talkBulbyBtn = document.getElementById('btn-open-bulby-chat');
     if (talkBulbyBtn) talkBulbyBtn.addEventListener('click', openBulbyChat);
-    document.getElementById('btn-close-bulby-chat').addEventListener('click', closeBulbyChat);
-
-    document.getElementById('btn-send-bulby-chat').addEventListener('click', () => {
-      const inp = document.getElementById('bulby-chat-input');
-      this.sendBulbyMessage(inp.value);
-      inp.value = '';
-    });
-    document.getElementById('bulby-chat-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        this.sendBulbyMessage(e.target.value);
-        e.target.value = '';
-      }
-    });
-
-    document.querySelectorAll('.bulby-quick-q').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        this.sendBulbyMessage(chip.getAttribute('data-q'));
-      });
-    });
 
     // Admin quick upload entry point
     const goUpload = () => {
@@ -1717,6 +1707,8 @@ class SpofyApp {
     } else if (lineEl) {
       lineEl.textContent = name ? `Hola, ${name}` : '¡Hola!';
     }
+
+    if (this.bulbyChat) this.bulbyChat.updateGreeting();
 
     document.getElementById('cfg-username').value = name;
     document.getElementById('cfg-provider').value = cfg.provider || 'supabase';
