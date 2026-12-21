@@ -10,17 +10,25 @@
   const LEGACY_BRIDGE_PREFIX = 'http://jmtdskkkximvhbtxgunp.supabase.co/drive-bridge';
   const VALID_BRIDGE_PREFIX = 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge';
 
-  // Neutral Spofy SVG placeholder (visual only — never saved as real cover)
+  // Neutral Spofy SVG placeholder matching Phase 3 Option A green glowing music note (visual only — never saved as real cover)
   const PLACEHOLDER_SVG =
     'data:image/svg+xml;charset=UTF-8,' +
     encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">' +
-        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0%" stop-color="#134C3E"/><stop offset="100%" stop-color="#07221C"/>' +
-        '</linearGradient></defs>' +
-        '<rect width="200" height="200" fill="url(#g)"/>' +
-        '<circle cx="100" cy="100" r="46" fill="rgba(169,232,108,0.12)" stroke="#57C7A3" stroke-opacity="0.35" stroke-width="2"/>' +
-        '<path d="M114 72v44.5a13.5 13.5 0 1 1-8-12.3V84l-24 6v33.5a13.5 13.5 0 1 1-8-12.3V79.5a5 5 0 0 1 3.8-4.85l30-7.5A5 5 0 0 1 114 72z" fill="#A9E86C"/>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">' +
+        '<defs>' +
+          '<radialGradient id="bg" cx="55%" cy="40%" r="72%">' +
+            '<stop offset="0%" stop-color="#177557"/>' +
+            '<stop offset="55%" stop-color="#0B4739"/>' +
+            '<stop offset="100%" stop-color="#052A22"/>' +
+          '</radialGradient>' +
+          '<radialGradient id="glow" cx="50%" cy="50%" r="50%">' +
+            '<stop offset="0%" stop-color="#57F2A7" stop-opacity="0.34"/>' +
+            '<stop offset="100%" stop-color="#57F2A7" stop-opacity="0"/>' +
+          '</radialGradient>' +
+        '</defs>' +
+        '<rect width="300" height="300" fill="url(#bg)"/>' +
+        '<circle cx="150" cy="150" r="105" fill="url(#glow)"/>' +
+        '<path d="M198 86v96c0 16.5-14 29-31 29s-30-11.5-30-26 13.5-26 30-26c5.8 0 11.2 1.3 15.8 3.6V117l-56 15.5v70.5c0 16.5-14 29-31 29s-30-11.5-30-26 13.5-26 30-26c5.8 0 11.2 1.3 15.8 3.6V109c0-6.8 4.5-12.7 11-14.5l59-16.5C190.4 75.5 198 80 198 86z" fill="#9AFAC0"/>' +
       '</svg>'
     );
 
