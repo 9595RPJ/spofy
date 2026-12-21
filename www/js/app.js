@@ -72,11 +72,10 @@ class SpofyApp {
     this.playbackSpeeds = [1, 1.25, 1.5, 2, 0.75];
     this.speedIndex = 0;
 
-    // Upload & Admin PIN state
+    // Upload & Admin session state (no hardcoded client PIN!)
     this.pendingAudioCoverFile = null;
     this.detectedAudioDuration = 210;
     this.isListenerMode = true; // Clean User View by default
-    this.secretPin = '1234';
     this.avatarTapCount = 0;
     this.avatarTapTimer = null;
     this._initialized = false;
@@ -92,6 +91,8 @@ class SpofyApp {
     this.libraryController = null;
     this.favoritesController = null;
     this.bulbyChat = null;
+    this.settingsController = null;
+    this.adminController = null;
   }
 
   async init() {
@@ -126,6 +127,14 @@ class SpofyApp {
     if (window.BulbyChatController) {
       this.bulbyChat = new window.BulbyChatController(this);
       this.bulbyChat.init();
+    }
+    if (window.SettingsController) {
+      this.settingsController = new window.SettingsController(this);
+      this.settingsController.init();
+    }
+    if (window.AdminController) {
+      this.adminController = new window.AdminController(this);
+      this.adminController.init();
     }
     this.bindUIEvents();
     this.applyUserConfigToUI();
@@ -1147,107 +1156,11 @@ class SpofyApp {
       homeSyncDriveBtn.addEventListener('click', () => runDriveFolderSync(homeSyncDriveBtn));
     }
 
-    // Public User Settings & Updates Modal (Top-left 3-dots button for ALL users!)
-    const userSettingsModal = document.getElementById('user-settings-modal');
+    // Full-Screen Ajustes open from Home gear button (Phase 6)
     const openUserSettingsBtn = document.getElementById('btn-open-user-settings');
-    const closeUserSettingsBtn = document.getElementById('btn-close-user-settings');
-
-    if (openUserSettingsBtn && userSettingsModal) {
+    if (openUserSettingsBtn) {
       openUserSettingsBtn.addEventListener('click', () => {
-        const personalInp = document.getElementById('user-personal-name');
-        if (personalInp) {
-          personalInp.value = (window.storageEngine.config.userName || '').trim();
-        }
-        const dynBgChk = document.getElementById('toggle-dynamic-bg');
-        if (dynBgChk && window.dynamicBackground) dynBgChk.checked = window.dynamicBackground.enabled;
-        const fmtChk = document.getElementById('toggle-format-badge');
-        if (fmtChk && window.audioMetadataInspector) fmtChk.checked = window.audioMetadataInspector.showFormatBadge;
-        userSettingsModal.classList.add('open');
-      });
-    }
-
-    const dynBgToggle = document.getElementById('toggle-dynamic-bg');
-    if (dynBgToggle) {
-      dynBgToggle.addEventListener('change', (e) => {
-        if (window.dynamicBackground) {
-          window.dynamicBackground.setEnabled(e.target.checked);
-          const cur = this.getCurrentTrack();
-          const modal = document.getElementById('full-player-modal');
-          const coverSrc = document.getElementById('fp-cover')?.src || '';
-          if (modal && cur) window.dynamicBackground.applyToElement(modal, cur.id, coverSrc);
-        }
-      });
-    }
-
-    const fmtBadgeToggle = document.getElementById('toggle-format-badge');
-    if (fmtBadgeToggle) {
-      fmtBadgeToggle.addEventListener('change', (e) => {
-        if (window.audioMetadataInspector) {
-          window.audioMetadataInspector.setShowFormatBadge(e.target.checked);
-          const cur = this.getCurrentTrack();
-          if (this.playerUI && cur) {
-            this.playerUI.onTrackLoaded(cur, document.getElementById('fp-cover')?.src || '');
-          }
-        }
-      });
-    }
-    if (closeUserSettingsBtn && userSettingsModal) {
-      closeUserSettingsBtn.addEventListener('click', () => {
-        userSettingsModal.classList.remove('open');
-      });
-    }
-
-    const userSyncCatalogBtn = document.getElementById('btn-user-sync-catalog');
-    if (userSyncCatalogBtn) {
-      userSyncCatalogBtn.addEventListener('click', async () => {
-        userSyncCatalogBtn.disabled = true;
-        userSyncCatalogBtn.textContent = '🔄 Buscando canciones nuevas...';
-        try {
-          await this.syncFromSupabaseOnStartup();
-          this.queue = [...this.tracks];
-          await this.renderAll();
-          userSettingsModal.classList.remove('open');
-          this.showToast(`¡Catálogo actualizado (${this.tracks.length} canciones disponibles)! 🎵`);
-        } catch (err) {
-          this.showToast('Catálogo sincronizado');
-        } finally {
-          userSyncCatalogBtn.disabled = false;
-          userSyncCatalogBtn.textContent = '🔄 Buscar nuevas canciones ahora';
-        }
-      });
-    }
-
-    const userOtaBtn = document.getElementById('btn-user-ota-update');
-    if (userOtaBtn) {
-      userOtaBtn.addEventListener('click', async () => {
-        userOtaBtn.textContent = '✨ Descargando última versión...';
-        this.showToast('Aplicando última actualización de Spofy...');
-        try {
-          await this.syncFromSupabaseOnStartup();
-          if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(regs.map((r) => r.update()));
-          }
-          if ('caches' in window) {
-            const keys = await caches.keys();
-            await Promise.all(keys.map((k) => caches.delete(k)));
-          }
-        } catch (_) {}
-        setTimeout(() => {
-          window.location.reload(true);
-        }, 400);
-      });
-    }
-
-    const savePersonalNameBtn = document.getElementById('btn-save-personal-name');
-    if (savePersonalNameBtn) {
-      savePersonalNameBtn.addEventListener('click', () => {
-        const personalInp = document.getElementById('user-personal-name');
-        const newName = personalInp ? personalInp.value.trim() : '';
-        window.storageEngine.saveCloudConfig({ userName: newName });
-        this.applyUserConfigToUI();
-        userSettingsModal.classList.remove('open');
-        this.showToast(newName ? `¡Saludo actualizado: ¡Hola, ${newName}! ✨` : '¡Saludo actualizado: ¡Hola! ✨');
+        if (this.settingsController) this.settingsController.open();
       });
     }
 
@@ -1375,42 +1288,20 @@ class SpofyApp {
           singleTapChatTimer = null;
         }
         this.avatarTapCount = 0;
-        const pinInput = document.getElementById('admin-pin-input');
-        pinInput.value = '';
-        document.getElementById('pin-modal').classList.add('open');
-        setTimeout(() => pinInput.focus(), 100);
+        // 5 consecutive taps ONLY open server-backed Admin Authentication (never auto-grants admin!)
+        if (this.adminController) {
+          this.adminController.requestAdminAccess();
+        }
       }
     };
 
-    const unlockEditorWithPin = () => {
-      const pinInput = document.getElementById('admin-pin-input');
-      if (pinInput.value.trim() === this.secretPin) {
-        this.isListenerMode = false;
-        document.body.classList.remove('listener-mode');
-        document.getElementById('pin-modal').classList.remove('open');
-        this.renderLibrary();
-        this.showToast('🔓 Modo Editor desbloqueado');
-      } else {
-        pinInput.value = '';
-        this.showToast('❌ PIN incorrecto');
-      }
-    };
-
-    document.getElementById('btn-submit-pin').addEventListener('click', unlockEditorWithPin);
-    document.getElementById('admin-pin-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') unlockEditorWithPin();
-    });
-    document.getElementById('btn-close-pin-modal').addEventListener('click', () => {
-      document.getElementById('pin-modal').classList.remove('open');
-    });
-
-    document.getElementById('btn-lock-admin-mode').addEventListener('click', () => {
-      this.isListenerMode = true;
-      document.body.classList.add('listener-mode');
-      this.libraryFilter = 'spofy_playlists';
-      this.renderLibrary();
-      this.showToast('🔒 Modo Editor bloqueado (Vista Usuario)');
-    });
+    const lockBtn = document.getElementById('btn-lock-admin-mode');
+    if (lockBtn) {
+      lockBtn.addEventListener('click', () => {
+        this.isListenerMode = true;
+        if (this.adminController) this.adminController.close(true);
+      });
+    }
 
     const userAv = document.getElementById('user-avatar-btn');
     if (userAv) userAv.addEventListener('click', handleBulbyAvatarTap);
