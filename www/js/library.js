@@ -511,7 +511,8 @@
       this.selectedTrackIds.clear();
       const totalSec = this.app.tracks.reduce((a, t) => a + (Number(t.duration) || 0), 0);
       const mins = Math.round(totalSec / 60);
-      this.openSubview('all_songs', 'Tus canciones', `${this.app.tracks.length} canciones · ~${mins} min`, () => {
+      const n = this.app.tracks.length;
+      this.openSubview('all_songs', 'Tus canciones', `${n} ${n === 1 ? 'canción' : 'canciones'} · ~${mins} min`, () => {
         this.renderAllSongsBody();
       });
     }
