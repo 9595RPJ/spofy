@@ -1,17 +1,17 @@
-// Spofy Phase 6 – Server-Backed Administrative Authentication & Session Lock
-// Eliminates hardcoded client-side PINs! Authenticates administrators via Supabase Auth
-// (email + password) and verifies server-side `user_roles` (`role = 'admin'`).
-// Enforces inactivity timeout (1 / 5 / 10 / 15 min) & background lock without stopping music.
+// Spofy Phase 6 – Custom Username + 4-Digit NIP Server-Backed Admin Auth Client
+// Validates credentials exclusively through the `admin-auth` Supabase Edge Function.
+// Never stores NIPs in JS, HTML, APK, or localStorage. Enforces 5-min inactivity & background lock.
 
 (function () {
   'use strict';
 
-  const SESSION_KEY = 'spofy_admin_session_v1';
+  const SESSION_KEY = 'spofy_admin_session_v2';
   const LOCK_MINS_KEY = 'spofy_admin_lock_mins_v1';
+  const AUTH_ENDPOINT = 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/admin-auth';
 
   class AdminAuthManager {
     constructor() {
-      this.session = null; // { accessToken, email, userId, role, expiresAt }
+      this.session = null; // { token, username, id, role: 'owner'|'editor', permissions, expiresAt }
       this.lockMinutes = Number(localStorage.getItem(LOCK_MINS_KEY)) || 5;
       this.lastActivityMs = Date.now();
       this.hiddenAtMs = null;
@@ -26,7 +26,7 @@
         const raw = sessionStorage.getItem(SESSION_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.accessToken && parsed.role === 'admin' && parsed.expiresAt > Date.now()) {
+        if (parsed && parsed.token && parsed.expiresAt > Date.now()) {
           this.session = parsed;
         } else {
           sessionStorage.removeItem(SESSION_KEY);
@@ -40,11 +40,15 @@
         this.signOut('Sesión administrativa expirada');
         return false;
       }
-      return this.session.role === 'admin';
+      return Boolean(this.session.token);
+    }
+
+    isOwner() {
+      return this.isAuthenticated() && this.session.role === 'owner';
     }
 
     getAccessToken() {
-      return this.isAuthenticated() ? this.session.accessToken : null;
+      return this.isAuthenticated() ? this.session.token : null;
     }
 
     setLockMinutes(mins) {
@@ -68,7 +72,7 @@
           const awayMs = Date.now() - this.hiddenAtMs;
           this.hiddenAtMs = null;
           if (awayMs >= this.lockMinutes * 60 * 1000) {
-            this.signOut('Sesión bloqueada por inactividad en segundo plano');
+            this.signOut('Sesión administrativa bloqueada por inactividad');
           }
         }
       });
@@ -76,95 +80,103 @@
       this.inactivityInterval = setInterval(() => {
         if (!this.isAuthenticated()) return;
         if (Date.now() - this.lastActivityMs >= this.lockMinutes * 60 * 1000) {
-          this.signOut('Sesión administrativa bloqueada por inactividad');
+          this.signOut('Sesión administrativa bloqueada por inactividad (5 min)');
         }
       }, 15000);
     }
 
-    // Authenticate via Supabase Auth REST API + Verify server-side role in `public.user_roles`
-    async signInWithSupabase(email, password) {
-      const cfg = window.storageEngine ? window.storageEngine.config : {};
-      const sbUrl = (cfg.supabaseUrl || '').replace(/\/$/, '');
-      const sbKey = cfg.supabaseAnonKey || '';
-      if (!sbUrl || !sbKey) {
-        throw new Error('Supabase no está configurado en este dispositivo.');
+    async callEndpoint(payload, requireAuth = false) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (requireAuth) {
+        const token = this.getAccessToken();
+        if (!token) throw new Error('Sesión administrativa expirada.');
+        headers.Authorization = `Bearer ${token}`;
       }
 
-      const authRes = await fetch(`${sbUrl}/auth/v1/token?grant_type=password`, {
+      const res = await fetch(AUTH_ENDPOINT, {
         method: 'POST',
-        headers: {
-          apikey: sbKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
+        headers,
+        body: JSON.stringify(payload)
       });
 
-      const authData = await authRes.json();
-      if (!authRes.ok || !authData.access_token || !authData.user) {
-        throw new Error(authData.error_description || authData.msg || 'Credenciales inválidas.');
-      }
-
-      // Verify server-side admin role (never trust client-editable user_metadata!)
-      let isAdmin = false;
+      let data = {};
       try {
-        const roleRes = await fetch(
-          `${sbUrl}/rest/v1/user_roles?select=role&user_id=eq.${encodeURIComponent(authData.user.id)}`,
-          {
-            headers: {
-              apikey: sbKey,
-              Authorization: `Bearer ${authData.access_token}`
-            }
-          }
-        );
-        if (roleRes.ok) {
-          const rows = await roleRes.json();
-          isAdmin = Array.isArray(rows) && rows.some((r) => r.role === 'admin');
-        }
+        data = await res.json();
       } catch (_) {}
 
-      if (!isAdmin) {
-        throw new Error('Tu cuenta no tiene rol de administrador autorizado en el servidor (tabla user_roles).');
+      if (!res.ok) {
+        if (res.status === 401 && requireAuth) {
+          this.signOut('Tu sesión administrativa expiró.');
+        }
+        throw new Error(data.error || `Error del servidor (${res.status})`);
       }
+      return data;
+    }
 
-      const expiresInMs = (Number(authData.expires_in) || 3600) * 1000;
+    async signInWithNip(username, nip) {
+      const cleanUser = String(username || '').trim();
+      const cleanNip = String(nip || '').trim();
+      if (!cleanUser) throw new Error('Ingresa tu nombre de usuario.');
+      if (!/^\d{4}$/.test(cleanNip)) throw new Error('El NIP debe tener exactamente 4 dígitos.');
+
+      const data = await this.callEndpoint({ action: 'login', username: cleanUser, nip: cleanNip }, false);
+      if (!data.token || !data.admin) throw new Error('Respuesta de autenticación inválida.');
+
       this.session = {
-        accessToken: authData.access_token,
-        email: authData.user.email,
-        userId: authData.user.id,
-        role: 'admin',
-        expiresAt: Date.now() + expiresInMs
+        token: data.token,
+        id: data.admin.id,
+        username: data.admin.username,
+        role: data.admin.role,
+        permissions: data.admin.permissions || {},
+        expiresAt: Date.parse(data.expiresAt) || Date.now() + 3600000
       };
       this.touchActivity();
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(this.session));
 
       if (window.activityLog) {
-        window.activityLog.record('auth_login', 'ok', `Inicio de sesión administrativo (${this.session.email})`);
+        window.activityLog.record('auth_login', 'ok', `Inicio de sesión administrativo (${this.session.username})`);
       }
       return this.session;
     }
 
-    async sendPasswordReset(email) {
-      const cfg = window.storageEngine ? window.storageEngine.config : {};
-      const sbUrl = (cfg.supabaseUrl || '').replace(/\/$/, '');
-      const sbKey = cfg.supabaseAnonKey || '';
-      const res = await fetch(`${sbUrl}/auth/v1/recover`, {
-        method: 'POST',
-        headers: { apikey: sbKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: String(email || '').trim() })
-      });
-      if (!res.ok) throw new Error('No se pudo enviar el correo de recuperación.');
-      return true;
+    async listAdmins() {
+      const res = await this.callEndpoint({ action: 'list_admins' }, true);
+      return res.admins || [];
     }
 
-    signOut(reason = 'Sesión administrativa cerrada') {
-      const wasAuthed = Boolean(this.session);
+    async createAdmin(username, nip, permissions) {
+      return this.callEndpoint({ action: 'create_admin', username, nip, permissions }, true);
+    }
+
+    async resetAdminNip(targetId, nip) {
+      return this.callEndpoint({ action: 'reset_nip', targetId, nip }, true);
+    }
+
+    async updateAdmin(targetId, patch) {
+      return this.callEndpoint({ action: 'update_admin', targetId, ...patch }, true);
+    }
+
+    async deleteAdmin(targetId) {
+      return this.callEndpoint({ action: 'delete_admin', targetId }, true);
+    }
+
+    async signOut(reason = 'Sesión administrativa cerrada') {
+      const prevToken = this.session ? this.session.token : null;
+      const prevUser = this.session ? this.session.username : '';
       this.session = null;
       sessionStorage.removeItem(SESSION_KEY);
       document.body.classList.add('listener-mode');
       document.body.classList.remove('admin-open');
 
-      if (wasAuthed && window.activityLog) {
-        window.activityLog.record('auth_logout', 'ok', reason);
+      if (prevToken) {
+        fetch(AUTH_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${prevToken}` },
+          body: JSON.stringify({ action: 'logout' })
+        }).catch(() => {});
+        if (window.activityLog) {
+          window.activityLog.record('auth_logout', 'ok', `${reason}${prevUser ? ` (${prevUser})` : ''}`);
+        }
       }
       if (typeof this.onLockCallback === 'function') {
         this.onLockCallback(reason);
