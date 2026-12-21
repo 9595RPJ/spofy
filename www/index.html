@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="css/bulby.css" />
   <link rel="stylesheet" href="css/home.css" />
   <link rel="stylesheet" href="css/player.css" />
+  <link rel="stylesheet" href="css/phase4.css" />
 </head>
 <body class="listener-mode">
   <div class="app-shell">
@@ -285,119 +286,173 @@
         </section>
       </section>
 
-      <!-- ==================== 02 EXPLORAR (BUSCAR + TOP CHARTS EN VIVO) ==================== -->
+      <!-- ==================== 02 BUSCAR (FASE 4 – IZQUIERDA) ==================== -->
       <section id="screen-search" class="screen">
-        <header class="section-header" style="margin-bottom: 14px;">
-          <h1 style="font-size: 25px; font-weight: 900;">Explorar</h1>
-          <div class="bulby-corner-btn" id="search-avatar-btn" style="width:48px; height:48px; border-radius:15px;">
-            <img src="assets/bulby-cool.png" alt="Bulby Cool" style="border-radius:11px;" />
-          </div>
-        </header>
+        <div class="p4-brand-top" aria-label="Spofy">
+          <svg width="22" height="18" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span>Spofy</span>
+        </div>
 
-        <div class="search-box">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#75A894" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="search-input" placeholder="Buscar o hablar con el micrófono..." />
-          <button class="mic-btn small" id="btn-search-mic" title="Buscar con tu voz">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        <div class="search-hero-row">
+          <div class="search-hero-left">
+            <h1 class="p4-page-title">Buscar</h1>
+          </div>
+          <div class="search-bulby-stage" id="search-bulby-stage" role="button" tabindex="0" aria-label="Hablar con Bulby"></div>
+        </div>
+
+        <!-- Capsule Search Bar -->
+        <div class="p4-search-capsule">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CFF2D8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="search-input" placeholder="Canciones, artistas o álbumes" autocomplete="off" aria-label="Buscar canciones, artistas o álbumes" />
+          <button type="button" class="p4-search-clear-btn" id="btn-search-clear" aria-label="Limpiar búsqueda">✕</button>
+          <button type="button" class="p4-search-icon-btn" id="btn-search-mic" aria-label="Buscar por voz">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
           </button>
-          <button class="section-link" id="btn-search-online" style="font-size:11.5px;">🌐 Buscar</button>
         </div>
 
-        <!-- Live Internet Charts & New Releases Tabs -->
-        <div class="pill-row" id="explore-mode-pills">
-          <button class="pill active" data-explore="genres">🎸 Géneros</button>
-          <button class="pill" data-explore="top_mx">🇲🇽 Top México</button>
-          <button class="pill" data-explore="top_global">🌍 Top Mundial</button>
-          <button class="pill" data-explore="new_releases">🆕 Estrenos</button>
+        <!-- Voice Listening Indicator -->
+        <div class="p4-voice-hint" id="search-voice-hint">
+          <span id="search-voice-hint-text">Te escucho...</span>
+          <button type="button" class="p4-sec-link" id="btn-stop-search-voice" style="color:#FFFBEF;">Cancelar</button>
         </div>
 
-        <!-- Live Search / Chart Results Container -->
-        <div id="search-results-area" style="display: none; margin-bottom: 20px;">
-          <div class="section-header">
-            <h3 class="section-title" id="search-results-heading">Resultados</h3>
-            <button class="section-link" id="btn-clear-search">Volver a géneros</button>
+        <!-- Dynamic Search Results Pane (replaces discovery when typing) -->
+        <div id="search-results-pane" style="display:none;">
+          <div class="p4-filter-row" id="search-result-filters">
+            <button type="button" class="p4-filter-pill active" data-sfilter="all">Todo</button>
+            <button type="button" class="p4-filter-pill" data-sfilter="songs">Canciones</button>
+            <button type="button" class="p4-filter-pill" data-sfilter="artists">Artistas</button>
+            <button type="button" class="p4-filter-pill" data-sfilter="albums">Álbumes</button>
+            <button type="button" class="p4-filter-pill" data-sfilter="playlists">Playlists</button>
+            <button type="button" class="p4-filter-pill" data-sfilter="downloaded">Descargadas</button>
           </div>
-          <div id="search-results-list"></div>
+          <div id="search-results-container"></div>
         </div>
 
-        <!-- 6 Genre Cards matching "Explorar" mockup -->
-        <div id="explore-genres-pane">
-          <div class="genre-grid-2" id="search-categories-grid">
-            <div class="genre-tile pop" data-genre="Pop">
-              <span class="genre-tile-title">Pop</span>
-              <span class="genre-tile-emoji">🎧</span>
+        <!-- Default Discovery Pane -->
+        <div id="search-discovery-pane">
+          <!-- Recientes -->
+          <section id="search-recents-section" style="display:none;">
+            <div class="p4-sec-head">
+              <h2 class="p4-sec-title">Recientes</h2>
+              <button type="button" class="p4-sec-link" id="btn-clear-recents">Borrar</button>
             </div>
-            <div class="genre-tile rock" data-genre="Rock">
-              <span class="genre-tile-title">Rock</span>
-              <span class="genre-tile-emoji">🎸</span>
+            <div class="p4-recent-list" id="search-recents-list"></div>
+          </section>
+
+          <!-- Explorar géneros -->
+          <section style="margin-bottom: 22px;">
+            <div class="p4-sec-head">
+              <h2 class="p4-sec-title">Explorar géneros</h2>
             </div>
-            <div class="genre-tile lofi" data-genre="Lo-fi">
-              <span class="genre-tile-title">Lo-fi</span>
-              <span class="genre-tile-emoji">☕</span>
-            </div>
-            <div class="genre-tile electro" data-genre="Electrónica">
-              <span class="genre-tile-title">Electrónica</span>
-              <span class="genre-tile-emoji">🎛️</span>
-            </div>
-            <div class="genre-tile hiphop" data-genre="Hip-Hop">
-              <span class="genre-tile-title">Hip-Hop</span>
-              <span class="genre-tile-emoji">🧢</span>
-            </div>
-            <div class="genre-tile clasica" data-genre="Clásica">
-              <span class="genre-tile-title">Clásica</span>
-              <span class="genre-tile-emoji">🎻</span>
-            </div>
-          </div>
+            <div class="p4-genre-grid" id="search-genres-grid"></div>
+            <div class="p4-filter-row" id="search-extra-genres"></div>
+          </section>
+
+          <!-- Below-the-fold Discovery Sections (Shared Cache with Home) -->
+          <section class="home-section">
+            <div class="p4-sec-head"><h2 class="p4-sec-title">Tendencias en México</h2></div>
+            <div class="h-carousel" id="search-trends-mx"></div>
+          </section>
+
+          <section class="home-section">
+            <div class="p4-sec-head"><h2 class="p4-sec-title">Top mundial</h2></div>
+            <div class="h-carousel" id="search-trends-global"></div>
+          </section>
+
+          <section class="home-section">
+            <div class="p4-sec-head"><h2 class="p4-sec-title">Nuevos lanzamientos</h2></div>
+            <div class="h-carousel" id="search-new-releases"></div>
+          </section>
+
+          <section class="home-section">
+            <div class="p4-sec-head"><h2 class="p4-sec-title">Artistas recomendados</h2></div>
+            <div class="p4-artist-carousel" id="search-rec-artists"></div>
+          </section>
         </div>
       </section>
 
-      <!-- ==================== 03 TU BIBLIOTECA (PLAYLISTS DE SPOFY) ==================== -->
+      <!-- ==================== 03 BIBLIOTECA (FASE 4 – CENTRO) ==================== -->
       <section id="screen-library" class="screen">
-        <header class="section-header" style="margin-bottom: 14px;">
-          <h1 style="font-size: 24px; font-weight: 900;">Playlists de Spofy</h1>
-          <button class="pill" id="btn-toggle-create-drawer" style="padding: 6px 12px;">+ Crear</button>
+        <div class="p4-brand-top" aria-label="Spofy">
+          <svg width="22" height="18" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span>Spofy</span>
+        </div>
+
+        <header class="lib-header-row">
+          <h1 class="p4-page-title">Biblioteca</h1>
+          <div class="lib-header-actions">
+            <button type="button" class="lib-icon-btn" id="lib-btn-search" aria-label="Buscar en tu biblioteca">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button type="button" class="lib-icon-btn" id="lib-btn-create" aria-label="Crear o importar playlist">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            </button>
+          </div>
         </header>
 
-        <div class="pill-row" id="library-filter-pills">
-          <button class="pill active" data-lib="spofy_playlists">Playlists Spofy</button>
-          <button class="pill" data-lib="tracks">Tu Nube (Supabase)</button>
-          <button class="pill admin-only" data-lib="upload">⬆ Subir Audio</button>
+        <!-- Internal Library Search (Hidden until magnifying glass tapped) -->
+        <div class="p4-search-capsule" id="lib-inline-search-wrap" style="display:none; margin-bottom:12px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CFF2D8" stroke-width="2.2"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="lib-inline-search" placeholder="Filtrar en tu biblioteca..." />
         </div>
 
-        <!-- Collapsible Create Playlist Box -->
-        <div id="create-playlist-drawer" style="display:none; background: var(--bg-card); border: 1.5px solid var(--border-mint); border-radius: 20px; padding: 14px; margin-bottom: 16px;">
-          <h4 style="font-size: 15px; font-weight: 900; margin-bottom: 10px;">✨ Nueva Playlist Personal</h4>
-          <div class="form-group">
-            <input type="text" id="playlist-name-input" class="form-input" placeholder="Nombre de tu playlist..." />
-          </div>
-          <button type="button" class="btn-primary-emerald" id="btn-submit-playlist">Guardar Playlist</button>
+        <!-- Horizontal Filter Pills -->
+        <div class="p4-filter-row" id="lib-filter-pills">
+          <button type="button" class="p4-filter-pill active" data-lib-tab="todo">Todo</button>
+          <button type="button" class="p4-filter-pill" data-lib-tab="playlists">Playlists</button>
+          <button type="button" class="p4-filter-pill" data-lib-tab="albums">Álbumes</button>
+          <button type="button" class="p4-filter-pill" data-lib-tab="artists">Artistas</button>
+          <button type="button" class="p4-filter-pill admin-only" data-lib-tab="upload">Subir Audio</button>
         </div>
 
-        <!-- Admin Upload Audio Pane (Only visible when unlocked with PIN 1234) -->
+        <!-- Quick Access: Canciones | Descargas -->
+        <div class="lib-quick-grid">
+          <button type="button" class="lib-quick-btn" id="lib-btn-all-songs">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span>Canciones</span>
+          </button>
+          <button type="button" class="lib-quick-btn" id="lib-btn-downloads">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Descargas</span>
+          </button>
+        </div>
+
+        <!-- Admin Upload Audio Pane (Preserved ONLY when unlocked with PIN 1234) -->
         <div id="create-upload-pane" class="admin-only" style="display:none; background: var(--bg-card); border: 1.5px solid var(--border-mint); border-radius: 22px; padding: 16px; margin-bottom: 18px;">
-          <!-- Google Drive 1 TB Folder Auto-Sync Card -->
           <div style="background: rgba(31, 182, 120, 0.16); border: 1.5px solid var(--accent-lime); border-radius: 16px; padding: 12px; margin-bottom: 16px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
-              <b style="font-size: 13.5px; color: var(--accent-cream);">📁 Google Drive (1 TB) – Puente Seguro</b>
+              <b style="font-size: 13.5px; color: var(--accent-cream);">Google Drive (1 TB) – Puente Seguro</b>
               <span style="font-size: 10.5px; background: var(--accent-emerald); padding: 2px 8px; border-radius: 99px; font-weight: 900;">CONECTADO</span>
             </div>
             <p style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 10px;">
-              Sube tus archivos <b>.flac</b> o <b>.mp3</b> a tu carpeta de Google Drive y toca sincronizar. Nadie verá tu cuenta de Drive.
+              Sube tus archivos <b>.flac</b> o <b>.mp3</b> a tu carpeta de Google Drive y toca sincronizar.
             </p>
             <button type="button" class="btn-primary-emerald" id="btn-sync-gdrive-folder" style="padding: 10px; font-size: 13px;">
-              🔄 Sincronizar canciones de mi Carpeta de Drive ahora
+              Sincronizar canciones de mi Carpeta de Drive ahora
             </button>
           </div>
 
           <div class="section-header">
-            <h3 style="font-size: 16px; font-weight: 900;">☁️ Subir Archivo o Enlace de Drive</h3>
+            <h3 style="font-size: 16px; font-weight: 900;">Subir Archivo o Enlace de Drive</h3>
             <span id="upload-destination-label" style="font-size: 11px; color: var(--accent-lime);">Supabase / Drive</span>
           </div>
 
           <label class="cover-dropzone" id="audio-cover-label">
             <input type="file" id="audio-cover-input" accept="image/*" hidden />
             <img id="audio-cover-preview" style="display:none;" alt="Portada" />
-            <span style="font-size: 26px;">🖼️</span>
             <span style="font-size: 11.5px; font-weight: 800; color: var(--accent-cream);">Portada (Automática)</span>
           </label>
 
@@ -439,9 +494,10 @@
               <select id="audio-genre-input" class="form-select">
                 <option value="Pop">Pop</option>
                 <option value="Rock">Rock</option>
+                <option value="Regional">Regional</option>
+                <option value="Urbano">Urbano</option>
                 <option value="Lo-fi">Lo-fi</option>
                 <option value="Electrónica">Electrónica</option>
-                <option value="Hip-Hop">Hip-Hop</option>
                 <option value="Clásica">Clásica</option>
               </select>
             </div>
@@ -450,17 +506,73 @@
           <button type="button" class="btn-primary-emerald" id="btn-submit-audio">Subir y guardar en Supabase</button>
         </div>
 
-        <!-- Library List Container (Modo Estudio, Entrenamiento, Relax Total, Viaje en Ruta + User Tracks) -->
-        <div id="library-list-container"></div>
+        <!-- Dynamic Library Content (Mis playlists, Agregado recientemente, Álbumes, Artistas) -->
+        <div id="lib-main-body"></div>
       </section>
 
-      <!-- ==================== 04 FAVORITOS ==================== -->
+      <!-- ==================== 04 FAVORITOS (FASE 4 – DERECHA) ==================== -->
       <section id="screen-favorites" class="screen">
-        <div class="section-header" style="margin-bottom: 16px;">
-          <h1 style="font-size: 25px; font-weight: 900;">Tus Favoritos</h1>
-          <span id="liked-count-subtitle" style="font-size: 13px; color: var(--text-secondary);">0 canciones</span>
+        <div class="p4-brand-top" aria-label="Spofy">
+          <svg width="22" height="18" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span>Spofy</span>
         </div>
-        <div id="favorites-tracks-list"></div>
+
+        <div class="fav-hero-row">
+          <div>
+            <h1 class="p4-page-title">Favoritos</h1>
+            <div class="fav-count-sub" id="liked-count-subtitle">0 canciones</div>
+          </div>
+          <!-- Illustrated Coral Heart SVG with Soft Glow & Yellow Sparkles -->
+          <svg class="fav-heart-art" id="fav-hero-heart" viewBox="0 0 110 100" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="fh-grad" x1="20" y1="15" x2="86" y2="88" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FF9A9E"/>
+                <stop offset="48%" stop-color="#FF6B7A"/>
+                <stop offset="100%" stop-color="#D93B52"/>
+              </linearGradient>
+              <radialGradient id="fh-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FF6B7A" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#FF6B7A" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="56" cy="54" r="44" fill="url(#fh-glow)"/>
+            <path d="M56 84C54.5 84 53 83.4 51.8 82.3C31 64.2 19 52.8 19 37.8C19 25.4 28.6 16 40.5 16C47.4 16 53.5 19.3 56 24.4C58.5 19.3 64.6 16 71.5 16C83.4 16 93 25.4 93 37.8C93 52.8 81 64.2 60.2 82.3C59 83.4 57.5 84 56 84Z" fill="url(#fh-grad)" stroke="#FFB3BC" stroke-width="2"/>
+            <path d="M31 32C32.5 26.5 37.5 23.5 42.5 24" stroke="#FFE3E6" stroke-width="3.5" stroke-linecap="round" opacity="0.78"/>
+            <path d="M16 54 L19 61 L26 64 L19 67 L16 74 L13 67 L6 64 L13 61 Z" fill="#FFE047"/>
+            <path d="M96 14 L98.5 20 L104.5 22.5 L98.5 25 L96 31 L93.5 25 L87.5 22.5 L93.5 20 Z" fill="#FFE047"/>
+          </svg>
+        </div>
+
+        <!-- Independent Favorites Search + Sort Button -->
+        <div class="fav-search-row">
+          <div class="p4-search-capsule">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#CFF2D8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="fav-search-input" placeholder="Buscar en favoritos" autocomplete="off" aria-label="Buscar en favoritos" />
+          </div>
+          <button type="button" class="fav-sort-btn" id="fav-btn-sort" aria-label="Ordenar favoritos">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="14" y2="6"/><line x1="3" y1="12" x2="11" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/><polyline points="16 15 19 18 22 15"/><line x1="19" y1="6" x2="19" y2="18"/></svg>
+          </button>
+        </div>
+
+        <!-- Reproducir (Bright Lime) | Aleatorio (Dark Jade) -->
+        <div class="fav-action-row">
+          <button type="button" class="fav-play-btn" id="fav-btn-play">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span>Reproducir</span>
+          </button>
+          <button type="button" class="fav-shuffle-btn" id="fav-btn-shuffle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            <span>Aleatorio</span>
+          </button>
+        </div>
+
+        <div class="p4-track-list" id="favorites-tracks-list"></div>
       </section>
     </main>
 
@@ -988,6 +1100,58 @@
       </div>
     </div>
 
+    <!-- ==================== PHASE 4 SHARED OVERLAYS ==================== -->
+    <!-- Full Subview Sheet (All Songs, Downloads, Album, Artist, Playlist Manager) -->
+    <div class="modal-overlay" id="p4-subview-modal">
+      <div class="modal-sheet p4-subview-sheet">
+        <div class="section-header" style="margin-bottom:10px;">
+          <div style="min-width:0;">
+            <h3 class="section-title" id="p4-subview-title">Vista</h3>
+            <p id="p4-subview-sub" style="font-size:12px; color:#9ED1BC;"></p>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-p4-subview" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="p4-subview-body" id="p4-subview-body"></div>
+      </div>
+    </div>
+
+    <!-- Library Create / Import Sheet (+ button) -->
+    <div class="modal-overlay" id="p4-lib-create-modal">
+      <div class="modal-sheet">
+        <div class="section-header" style="margin-bottom:10px;">
+          <h3 class="section-title">Crear en tu biblioteca</h3>
+          <button type="button" class="icon-btn" id="btn-close-lib-create" aria-label="Cerrar">✕</button>
+        </div>
+        <button type="button" class="fp-sheet-option" id="lib-act-new-pl">
+          <span class="fp-sheet-option-left">Crear playlist</span>
+        </button>
+        <button type="button" class="fp-sheet-option" id="lib-act-new-folder">
+          <span class="fp-sheet-option-left">Crear carpeta de playlists</span>
+        </button>
+        <label class="fp-sheet-option" style="cursor:pointer;">
+          <span class="fp-sheet-option-left">Importar playlist compatible (.json)</span>
+          <input type="file" id="lib-act-import-pl" accept=".json" hidden />
+        </label>
+      </div>
+    </div>
+
+    <!-- Favorites Sort Sheet -->
+    <div class="modal-overlay" id="p4-sort-modal">
+      <div class="modal-sheet">
+        <div class="section-header" style="margin-bottom:10px;">
+          <h3 class="section-title">Ordenar favoritos</h3>
+          <button type="button" class="icon-btn" id="btn-close-p4-sort" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="p4-sort-list"></div>
+      </div>
+    </div>
+
+    <!-- 5-Second Undo Bar for Favorite Removal -->
+    <div class="p4-undo-bar" id="p4-undo-bar" role="status" aria-live="polite">
+      <span id="p4-undo-text">Canción eliminada de favoritos</span>
+      <button type="button" class="p4-undo-btn" id="p4-undo-btn">Deshacer</button>
+    </div>
+
     <!-- ==================== SECRET ADMIN PIN MODAL (1234) ==================== -->
     <div class="modal-overlay" id="pin-modal">
       <div class="modal-sheet" style="max-width: 340px; margin: auto; border-radius: 24px; border: 2px solid var(--accent-mint); padding: 22px 20px;">
@@ -1023,6 +1187,11 @@
   <script src="js/audio-metadata.js"></script>
   <script src="js/player-gestures.js"></script>
   <script src="js/player-ui.js"></script>
+  <script src="js/search-history.js"></script>
+  <script src="js/download-manager.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/favorites.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
