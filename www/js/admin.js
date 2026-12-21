@@ -16,6 +16,7 @@
       this.isOpen = false;
       this.diagnostics = null;
       this.trash = this.loadTrash();
+      this.nipBuffer = '';
       this._bound = false;
     }
 
@@ -45,6 +46,11 @@
         this.diagnostics = new window.SystemDiagnosticsEngine(this.app);
       }
 
+      const authBulby = document.getElementById('adm-auth-bulby');
+      if (authBulby && typeof window.buildBulbyMarkup === 'function') {
+        authBulby.innerHTML = window.buildBulbyMarkup('bsec');
+      }
+
       if (window.adminAuth) {
         window.adminAuth.onLockCallback = (reason) => {
           this.close(false);
@@ -55,18 +61,27 @@
       this.bindEvents();
     }
 
-    // Triggered by 5 taps on Bulby in Home -> ALWAYS checks real server-backed auth first!
+    // Triggered by 5 taps within 3s on Bulby in Home -> ALWAYS opens NIP login modal first!
     requestAdminAccess() {
       if (window.adminAuth && window.adminAuth.isAuthenticated()) {
         this.open();
         return;
       }
+      this.nipBuffer = '';
+      this.updateNipDots();
       const modal = document.getElementById('admin-auth-modal');
       if (modal) {
         const errEl = document.getElementById('adm-auth-error');
         if (errEl) errEl.textContent = '';
         modal.classList.add('open');
+        const userInp = document.getElementById('adm-auth-username');
+        if (userInp && !userInp.value) setTimeout(() => userInp.focus(), 100);
       }
+    }
+
+    updateNipDots() {
+      const dots = document.querySelectorAll('#adm-nip-dots .adm-nip-dot');
+      dots.forEach((d, idx) => d.classList.toggle('filled', idx < this.nipBuffer.length));
     }
 
     open() {
@@ -80,6 +95,13 @@
       document.body.classList.remove('listener-mode');
       document.body.classList.add('admin-open');
       screen.classList.add('open');
+
+      // Show "Administradores" management ONLY to principal owner (Jaasiel)
+      const adminsRow = document.getElementById('adm-row-admins');
+      if (adminsRow) {
+        adminsRow.style.display = window.adminAuth.isOwner() ? 'flex' : 'none';
+      }
+
       this.refreshStats();
     }
 
@@ -90,6 +112,7 @@
       document.body.classList.remove('admin-open');
       if (signOutToo && window.adminAuth) {
         window.adminAuth.signOut('Saliste del modo editor');
+        this.app.switchScreen('screen-home');
       }
     }
 
@@ -435,6 +458,115 @@
       });
     }
 
+    // ==================== OWNER-ONLY ADMINISTRATORS MANAGEMENT ====================
+    openAdminsManager() {
+      if (!window.adminAuth || !window.adminAuth.isOwner()) {
+        this.app.showToast('Solo el administrador principal puede gestionar administradores.');
+        return;
+      }
+
+      this.openSubpanel('Administradores', 'Solo el administrador principal puede gestionar accesos', async (body) => {
+        const loadAndRender = async () => {
+          body.innerHTML = '<p class="subtle-empty-note">Cargando administradores...</p>';
+          try {
+            const admins = await window.adminAuth.listAdmins();
+            body.innerHTML = `
+              <div class="diag-card">
+                <div style="font-size:13.5px; font-weight:900; color:#C5F542; margin-bottom:8px;">Crear nuevo administrador</div>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <input type="text" id="new-adm-user" class="form-input" placeholder="Nombre de usuario" />
+                </div>
+                <div class="form-group" style="margin-bottom:10px;">
+                  <input type="password" id="new-adm-nip" inputmode="numeric" maxlength="4" class="form-input" placeholder="NIP de 4 dígitos" />
+                </div>
+                <button type="button" class="fav-play-btn" id="btn-create-sec-admin" style="width:100%; height:40px; font-size:13px;">+ Crear administrador</button>
+              </div>
+              <div id="adm-users-list"></div>
+            `;
+
+            body.querySelector('#btn-create-sec-admin').addEventListener('click', async () => {
+              const u = body.querySelector('#new-adm-user').value.trim();
+              const n = body.querySelector('#new-adm-nip').value.trim();
+              try {
+                await window.adminAuth.createAdmin(u, n);
+                if (window.activityLog) window.activityLog.record('admin_create', 'ok', `Administrador creado: ${u}`);
+                this.app.showToast(`Administrador "${u}" creado`);
+                loadAndRender();
+              } catch (err) {
+                this.app.showToast(err.message);
+              }
+            });
+
+            const listEl = body.querySelector('#adm-users-list');
+            admins.forEach((a) => {
+              const isOwner = a.role === 'owner';
+              const card = document.createElement('div');
+              card.className = 'diag-card';
+              card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <div>
+                    <div style="font-size:15px; font-weight:900; color:#FFFBEF;">${this.esc(a.username)}</div>
+                    <div style="font-size:11.5px; color:#9ED1BC;">${isOwner ? 'Administrador principal' : 'Administrador secundario'} · ${a.is_active ? 'Activo' : 'Desactivado'}</div>
+                  </div>
+                  <span class="diag-badge ${a.is_active ? 'ok' : 'err'}">${isOwner ? 'Principal' : (a.is_active ? 'Activo' : 'Inactivo')}</span>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="pill btn-adm-reset-nip" style="padding:5px 10px; font-size:11.5px;">Cambiar NIP</button>
+                  ${!isOwner ? `<button type="button" class="pill btn-adm-toggle" style="padding:5px 10px; font-size:11.5px;">${a.is_active ? 'Desactivar' : 'Activar'}</button>` : ''}
+                  ${!isOwner ? `<button type="button" class="pill btn-adm-del" style="padding:5px 10px; font-size:11.5px; color:#FF9082; border-color:rgba(255,107,122,0.45);">Eliminar</button>` : ''}
+                </div>
+              `;
+
+              card.querySelector('.btn-adm-reset-nip').addEventListener('click', async () => {
+                const newNip = window.prompt(`Nuevo NIP de 4 dígitos para ${a.username}:`);
+                if (!newNip) return;
+                try {
+                  await window.adminAuth.resetAdminNip(a.id, newNip.trim());
+                  if (window.activityLog) window.activityLog.record('admin_nip_reset', 'ok', `NIP actualizado para ${a.username}`);
+                  this.app.showToast('NIP actualizado correctamente');
+                } catch (err) {
+                  this.app.showToast(err.message);
+                }
+              });
+
+              const togBtn = card.querySelector('.btn-adm-toggle');
+              if (togBtn) {
+                togBtn.addEventListener('click', async () => {
+                  try {
+                    await window.adminAuth.updateAdmin(a.id, { is_active: !a.is_active });
+                    if (window.activityLog) window.activityLog.record('admin_update', 'ok', `${a.username} ${!a.is_active ? 'activado' : 'desactivado'}`);
+                    loadAndRender();
+                  } catch (err) {
+                    this.app.showToast(err.message);
+                  }
+                });
+              }
+
+              const delBtn = card.querySelector('.btn-adm-del');
+              if (delBtn) {
+                delBtn.addEventListener('click', async () => {
+                  if (!window.confirm(`¿Eliminar definitivamente el acceso administrativo de "${a.username}"?`)) return;
+                  try {
+                    await window.adminAuth.deleteAdmin(a.id);
+                    if (window.activityLog) window.activityLog.record('admin_delete', 'warn', `Acceso eliminado: ${a.username}`);
+                    this.app.showToast('Administrador eliminado');
+                    loadAndRender();
+                  } catch (err) {
+                    this.app.showToast(err.message);
+                  }
+                });
+              }
+
+              listEl.appendChild(card);
+            });
+          } catch (err) {
+            body.innerHTML = `<p class="subtle-empty-note" style="color:#FF9082;">${this.esc(err.message)}</p>`;
+          }
+        };
+        loadAndRender();
+      });
+    }
+
     bindEvents() {
       const backBtn = document.getElementById('admin-back-btn');
       if (backBtn) backBtn.addEventListener('click', () => this.close(false));
@@ -464,6 +596,7 @@
 
       // Tool rows
       const bindRow = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+      bindRow('adm-row-admins', () => this.openAdminsManager());
       bindRow('adm-row-manage-songs', () => this.openManageSongs());
       bindRow('adm-row-backups', () => this.openAdminBackups());
       bindRow('adm-row-activity', () => this.openActivityLogView());
@@ -483,48 +616,86 @@
         });
       });
 
-      // Admin Auth Modal (Supabase Auth email + password)
+      // Custom Spofy Username + 4-Digit NIP Auth Modal & Keypad
       const closeAuth = document.getElementById('btn-close-admin-auth');
-      if (closeAuth) closeAuth.addEventListener('click', () => document.getElementById('admin-auth-modal').classList.remove('open'));
+      if (closeAuth) {
+        closeAuth.addEventListener('click', () => {
+          this.nipBuffer = '';
+          this.updateNipDots();
+          document.getElementById('admin-auth-modal').classList.remove('open');
+        });
+      }
+
+      document.querySelectorAll('#adm-nip-keypad [data-digit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (this.nipBuffer.length >= 4) return;
+          this.nipBuffer += btn.dataset.digit;
+          this.updateNipDots();
+        });
+      });
+
+      const clearKey = document.getElementById('adm-key-clear');
+      if (clearKey) {
+        clearKey.addEventListener('click', () => {
+          this.nipBuffer = '';
+          this.updateNipDots();
+        });
+      }
+
+      const backKey = document.getElementById('adm-key-back');
+      if (backKey) {
+        backKey.addEventListener('click', () => {
+          this.nipBuffer = this.nipBuffer.slice(0, -1);
+          this.updateNipDots();
+        });
+      }
+
+      // Allow physical keyboard digits while modal is open (when not typing in username input)
+      window.addEventListener('keydown', (e) => {
+        const modal = document.getElementById('admin-auth-modal');
+        if (!modal || !modal.classList.contains('open')) return;
+        if (document.activeElement && document.activeElement.id === 'adm-auth-username') return;
+        if (/^\d$/.test(e.key) && this.nipBuffer.length < 4) {
+          this.nipBuffer += e.key;
+          this.updateNipDots();
+        } else if (e.key === 'Backspace') {
+          this.nipBuffer = this.nipBuffer.slice(0, -1);
+          this.updateNipDots();
+        } else if (e.key === 'Enter' && this.nipBuffer.length === 4) {
+          document.getElementById('btn-submit-admin-auth')?.click();
+        }
+      });
 
       const submitAuth = document.getElementById('btn-submit-admin-auth');
       if (submitAuth) {
         submitAuth.addEventListener('click', async () => {
-          const email = document.getElementById('adm-auth-email')?.value || '';
-          const pass = document.getElementById('adm-auth-pass')?.value || '';
+          const username = document.getElementById('adm-auth-username')?.value || '';
           const errEl = document.getElementById('adm-auth-error');
-          if (!email.trim() || !pass) {
-            if (errEl) errEl.textContent = 'Ingresa tu correo y contraseña de administrador.';
+          if (!username.trim()) {
+            if (errEl) errEl.textContent = 'Ingresa tu nombre de usuario.';
+            return;
+          }
+          if (this.nipBuffer.length !== 4) {
+            if (errEl) errEl.textContent = 'Ingresa tu NIP de 4 dígitos.';
             return;
           }
           submitAuth.disabled = true;
-          submitAuth.textContent = 'Verificando con servidor...';
+          submitAuth.textContent = 'Verificando...';
           if (errEl) errEl.textContent = '';
           try {
-            await window.adminAuth.signInWithSupabase(email, pass);
+            await window.adminAuth.signInWithNip(username, this.nipBuffer);
+            this.nipBuffer = '';
+            this.updateNipDots();
             document.getElementById('admin-auth-modal').classList.remove('open');
-            document.getElementById('adm-auth-pass').value = '';
             this.open();
-            this.app.showToast('Sesión administrativa verificada');
+            this.app.showToast('Acceso administrativo verificado');
           } catch (err) {
+            this.nipBuffer = '';
+            this.updateNipDots();
             if (errEl) errEl.textContent = err.message;
           } finally {
             submitAuth.disabled = false;
-            submitAuth.textContent = 'Iniciar sesión administrativa';
-          }
-        });
-      }
-
-      const recoverBtn = document.getElementById('btn-adm-recover');
-      if (recoverBtn) {
-        recoverBtn.addEventListener('click', async () => {
-          const email = document.getElementById('adm-auth-email')?.value.trim();
-          if (!email) { this.app.showToast('Escribe tu correo primero'); return; }
-          try {
-            await window.adminAuth.sendPasswordReset(email);
-            this.app.showToast('Correo de recuperación enviado');
-          } catch (err) {
-            this.app.showToast(err.message);
+            submitAuth.textContent = 'Ingresar';
           }
         });
       }
