@@ -79,45 +79,85 @@ class SpofyApp {
     this.secretPin = '1234';
     this.avatarTapCount = 0;
     this.avatarTapTimer = null;
+    this._initialized = false;
+    this._isSyncingCloud = false;
   }
 
   async init() {
+    if (this._initialized) return;
+    this._initialized = true;
+
     document.body.classList.add('listener-mode');
-    await window.storageEngine.init();
+
+    // 1. Instant local initialization (never blocked by network or cloud latency)
     this.loadLocalState();
-    await this.syncFromSupabaseOnStartup();
     this.bindAudioEvents();
     this.bindUIEvents();
     this.applyUserConfigToUI();
+
+    try {
+      await window.storageEngine.init();
+    } catch (idbErr) {
+      console.warn('IndexedDB init warning:', idbErr);
+    }
+
     await this.renderAll();
 
     if (this.tracks.length > 0) {
       this.queue = [...this.tracks];
       await this.loadTrack(0, false);
     }
+
+    // 2. Background cloud sync (non-blocking: welcome & Home never wait on Supabase/Drive)
+    this.syncFromSupabaseOnStartup()
+      .then(async (updated) => {
+        if (!updated) return;
+        // Preserve active playback queue & current song while refreshing catalog
+        const currentTrackId = this.getCurrentTrack()?.id;
+        if (!this.isPlaying && this.audio.currentTime === 0) {
+          this.queue = [...this.tracks];
+          const newIdx = currentTrackId ? this.queue.findIndex((t) => t.id === currentTrackId) : 0;
+          this.currentIndex = newIdx >= 0 ? newIdx : 0;
+        }
+        await this.renderAll();
+      })
+      .catch((err) => console.warn('Background cloud sync skipped:', err));
   }
 
   async syncFromSupabaseOnStartup() {
-    if (!window.storageEngine.config.supabaseUrl || !window.storageEngine.config.supabaseAnonKey) return;
+    if (this._isSyncingCloud) return false;
+    if (!window.storageEngine.config.supabaseUrl || !window.storageEngine.config.supabaseAnonKey) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+    this._isSyncingCloud = true;
     try {
       // Remember which tracks the user explicitly liked on this device
       const userLikedIds = new Set(JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]'));
+      // Preserve local offline blobIds so downloaded tracks stay available offline
+      const localBlobMap = new Map(this.tracks.filter((t) => t.blobId).map((t) => [t.id, t.blobId]));
 
       const byId = new Map();
       // 1. Fetch tracks stored in Supabase table
-      const remoteTracks = await window.storageEngine.fetchTracksFromSupabase();
-      if (remoteTracks && remoteTracks.length) {
-        remoteTracks.forEach((rt) => {
-          rt.liked = userLikedIds.has(rt.id);
-          byId.set(rt.id, rt);
-        });
+      try {
+        const remoteTracks = await window.storageEngine.fetchTracksFromSupabase();
+        if (remoteTracks && remoteTracks.length) {
+          remoteTracks.forEach((rt) => {
+            rt.liked = userLikedIds.has(rt.id);
+            if (localBlobMap.has(rt.id)) rt.blobId = localBlobMap.get(rt.id);
+            byId.set(rt.id, rt);
+          });
+        }
+      } catch (sbErr) {
+        console.warn('Supabase table fetch skipped:', sbErr.message);
       }
+
       // 2. Also auto-discover any tracks inside the user's 1 TB Google Drive Folder via the Secure Bridge
       try {
         const driveTracks = await window.storageEngine.fetchTracksFromGoogleDriveBridge();
         if (driveTracks && driveTracks.length) {
           driveTracks.forEach((dt) => {
             dt.liked = userLikedIds.has(dt.id);
+            if (localBlobMap.has(dt.id)) dt.blobId = localBlobMap.get(dt.id);
             byId.set(dt.id, dt);
           });
         }
@@ -134,9 +174,14 @@ class SpofyApp {
         });
         this.tracks = Array.from(byId.values());
         this.saveLocalState();
+        return true;
       }
+      return false;
     } catch (e) {
       console.warn('Supabase startup sync warning:', e.message);
+      return false;
+    } finally {
+      this._isSyncingCloud = false;
     }
   }
 
@@ -766,21 +811,6 @@ class SpofyApp {
   }
 
   bindUIEvents() {
-    // Splash Screen dismissal
-    const splash = document.getElementById('splash-overlay');
-    if (sessionStorage.getItem('spofy_splash_seen') === '1') {
-      splash.classList.add('hidden');
-    }
-    document.getElementById('btn-start-app').addEventListener('click', () => {
-      splash.classList.add('hidden');
-      sessionStorage.setItem('spofy_splash_seen', '1');
-    });
-    document.getElementById('btn-splash-admin-login').addEventListener('click', () => {
-      splash.classList.add('hidden');
-      sessionStorage.setItem('spofy_splash_seen', '1');
-      document.getElementById('pin-modal').classList.add('open');
-    });
-
     // Bottom Navigation
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1029,7 +1059,7 @@ class SpofyApp {
       openUserSettingsBtn.addEventListener('click', () => {
         const personalInp = document.getElementById('user-personal-name');
         if (personalInp) {
-          personalInp.value = window.storageEngine.config.userName || 'Jaasiel';
+          personalInp.value = (window.storageEngine.config.userName || '').trim();
         }
         userSettingsModal.classList.add('open');
       });
@@ -1086,11 +1116,11 @@ class SpofyApp {
     if (savePersonalNameBtn) {
       savePersonalNameBtn.addEventListener('click', () => {
         const personalInp = document.getElementById('user-personal-name');
-        const newName = (personalInp && personalInp.value.trim()) || 'Jaasiel';
+        const newName = personalInp ? personalInp.value.trim() : '';
         window.storageEngine.saveCloudConfig({ userName: newName });
         this.applyUserConfigToUI();
         userSettingsModal.classList.remove('open');
-        this.showToast(`¡Saludo actualizado: Hola, ${newName}! ✨`);
+        this.showToast(newName ? `¡Saludo actualizado: ¡Hola, ${newName}! ✨` : '¡Saludo actualizado: ¡Hola! ✨');
       });
     }
 
@@ -1323,7 +1353,7 @@ class SpofyApp {
 
     document.getElementById('btn-save-cloud-cfg').addEventListener('click', async () => {
       window.storageEngine.saveCloudConfig({
-        userName: document.getElementById('cfg-username').value.trim() || 'Jaasiel',
+        userName: document.getElementById('cfg-username').value.trim(),
         provider: document.getElementById('cfg-provider').value,
         supabaseUrl: document.getElementById('cfg-sb-url').value.trim(),
         supabaseAnonKey: document.getElementById('cfg-sb-key').value.trim(),
@@ -1564,8 +1594,8 @@ class SpofyApp {
 
   applyUserConfigToUI() {
     const cfg = window.storageEngine.config;
-    const name = cfg.userName || 'Jaasiel';
-    document.getElementById('greeting-name').textContent = `Hola, ${name}`;
+    const name = (cfg.userName || '').trim();
+    document.getElementById('greeting-name').textContent = name ? `Hola, ${name}` : 'Hola,';
 
     document.getElementById('cfg-username').value = name;
     document.getElementById('cfg-provider').value = cfg.provider || 'supabase';
@@ -1578,6 +1608,9 @@ class SpofyApp {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  if (window.__spofyBooted) return;
+  window.__spofyBooted = true;
+
   // Register OTA Service Worker so future updates load automatically without reinstalling the APK
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW register note:', err));
@@ -1596,4 +1629,4 @@ window.addEventListener('DOMContentLoaded', () => {
 
   window.spofyApp = new SpofyApp();
   window.spofyApp.init();
-});
+}, { once: true });
