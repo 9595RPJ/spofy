@@ -558,3 +558,112 @@ body.admin-open .mini-player {
   border-color: #FFFBEF;
   transform: scale(1.12);
 }
+
+/* ==================== CUSTOM SPOFY USERNAME + 4-DIGIT NIP ADMIN LOGIN ==================== */
+.adm-nip-sheet {
+  max-width: 368px;
+  margin: auto;
+  border-radius: 26px;
+  border: 1.5px solid rgba(87, 199, 163, 0.32);
+  background: radial-gradient(ellipse at 50% 10%, #0E5341 0%, #062D24 55%, #00211B 100%);
+  padding: 20px 20px 18px 20px;
+}
+
+.adm-nip-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.adm-nip-bulby-wrap {
+  position: relative;
+  width: 88px;
+  height: 84px;
+  margin: 6px 0 4px 0;
+}
+
+.adm-nip-bulby-wrap .bulby-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.adm-nip-shield {
+  position: absolute;
+  right: -2px;
+  bottom: 2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #062821;
+  border: 2px solid #C5F542;
+  color: #C5F542;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-nip-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 8px 0 14px 0;
+}
+
+.adm-nip-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(169, 232, 108, 0.55);
+  background: transparent;
+  transition: background 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+
+.adm-nip-dot.filled {
+  background: #C5F542;
+  border-color: #C5F542;
+  transform: scale(1.14);
+}
+
+.adm-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.adm-key-btn {
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid rgba(87, 199, 163, 0.22);
+  background: rgba(14, 66, 54, 0.88);
+  color: #FFFBEF;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 110ms ease, background 120ms ease;
+}
+
+.adm-key-btn:active {
+  transform: scale(0.93);
+  background: rgba(197, 245, 66, 0.24);
+}
+
+.adm-key-btn.is-aux {
+  font-size: 13px;
+  font-weight: 800;
+  color: #CFF2D8;
+  background: rgba(8, 45, 37, 0.85);
+}
+
+.adm-nip-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
