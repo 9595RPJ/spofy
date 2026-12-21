@@ -20,7 +20,7 @@ class StorageEngine {
       driveFolderId: '1LpYg2iJXAFUXGxvjdbt-2qLd9YV6Qa8b',
       cloudinaryCloudName: '',
       cloudinaryUploadPreset: '',
-      userName: 'Jaasiel'
+      userName: ''
     };
     const raw = localStorage.getItem('ritmo_cloud_config');
     if (raw) {
