@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="css/player.css" />
   <link rel="stylesheet" href="css/phase4.css" />
   <link rel="stylesheet" href="css/bulby-assistant.css" />
+  <link rel="stylesheet" href="css/settings.css" />
 </head>
 <body class="listener-mode">
   <div class="app-shell">
@@ -1001,69 +1002,288 @@
       </div>
     </div>
 
-    <!-- ==================== PUBLIC USER SETTINGS & UPDATES MODAL (3 DOTS TOP-LEFT) ==================== -->
-    <div class="modal-overlay" id="user-settings-modal">
-      <div class="modal-sheet">
-        <div class="section-header" style="margin-bottom: 12px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <img src="assets/app-icon.png" alt="Spofy" style="width:40px; height:40px; border-radius:12px; border:1.5px solid var(--accent-mint);" />
-            <div>
-              <h3 class="section-title" style="font-size: 17px;">⚙️ Ajustes y Actualizaciones</h3>
-              <span style="font-size: 11px; color: var(--accent-lime);">Spofy – Tu Asistente Musical</span>
+    <!-- ==================== FULL-SCREEN AJUSTES (FASE 6 – IZQUIERDA) ==================== -->
+    <div class="p6-full-screen settings-screen" id="settings-screen" role="dialog" aria-modal="true" aria-label="Ajustes de Spofy">
+      <header class="p6-header">
+        <button type="button" class="p6-back-btn" id="settings-back-btn" aria-label="Regresar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="ba-brand-center">
+          <svg width="24" height="20" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span class="ba-brand-word">Spofy</span>
+        </div>
+        <div style="width:44px;"></div>
+      </header>
+
+      <div class="p6-scroll-body">
+        <h1 class="p6-main-title">Ajustes</h1>
+
+        <!-- 3.2 Panoramic Forest Profile Card -->
+        <div class="p6-profile-card" id="settings-profile-card" role="button" tabindex="0" aria-label="Editar perfil">
+          <img class="p6-banner-bg" id="settings-profile-banner-img" alt="" />
+          <div class="p6-banner-scrim"></div>
+          <div class="p6-profile-avatar-wrap">
+            <div id="settings-bulby-stage" style="width:108px; height:102px;"></div>
+            <img id="settings-profile-photo" class="p6-profile-photo" style="display:none;" alt="Perfil" />
+          </div>
+          <div class="p6-profile-info">
+            <div class="p6-profile-name" id="settings-profile-name">Tu perfil</div>
+            <div class="p6-profile-edit-line">
+              <span>Editar perfil</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
             </div>
           </div>
-          <button class="icon-btn" id="btn-close-user-settings">✕</button>
         </div>
 
-        <!-- 1. Update Songs / Catalog for all users -->
-        <div style="background: rgba(31, 182, 120, 0.16); border: 1.5px solid var(--accent-mint); border-radius: 18px; padding: 14px; margin-bottom: 14px;">
-          <h4 style="font-size: 14px; font-weight: 900; color: var(--accent-cream); margin-bottom: 4px;">
-            🎵 Actualizar catálogo de canciones
-          </h4>
-          <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
-            Busca y descarga la lista más reciente de canciones y álbumes disponibles en la nube de Spofy.
-          </p>
-          <button type="button" class="btn-primary-emerald" id="btn-user-sync-catalog" style="padding: 11px; font-size: 13.5px;">
-            🔄 Buscar nuevas canciones ahora
-          </button>
+        <!-- Tu experiencia -->
+        <h2 class="p6-section-heading">Tu experiencia</h2>
+        <button type="button" class="p6-row" id="set-row-playback">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></span>
+            <span class="p6-row-title">Reproducción</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="set-row-downloads">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+            <span class="p6-row-title">Descargas</span>
+          </span>
+          <span class="p6-row-right"><span id="settings-downloads-size">0.0 MB</span><span>›</span></span>
+        </button>
+
+        <button type="button" class="p6-row" id="set-row-appearance">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg></span>
+            <span class="p6-row-title">Apariencia</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <!-- Bulby -->
+        <h2 class="p6-section-heading">Bulby</h2>
+        <div class="p6-row" style="cursor:default;">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="9" y1="21" x2="15" y2="21"/></svg></span>
+            <span class="p6-row-title">Respuestas por voz</span>
+          </span>
+          <label class="p6-switch" aria-label="Activar respuestas por voz de Bulby">
+            <input type="checkbox" id="settings-bulby-voice-toggle" />
+            <span class="p6-switch-track"></span>
+          </label>
         </div>
 
-        <!-- 2. Update App Design & Functions (OTA) for all users -->
-        <div style="background: rgba(18, 64, 55, 0.85); border: 1.5px solid var(--border-mint); border-radius: 18px; padding: 14px; margin-bottom: 14px;">
-          <h4 style="font-size: 14px; font-weight: 900; color: var(--accent-cream); margin-bottom: 4px;">
-            📲 Actualizar aplicación Spofy
-          </h4>
-          <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
-            Descarga las últimas mejoras de diseño, sonidos de Bulby y funciones nuevas sin tener que reinstalar el APK.
-          </p>
-          <button type="button" class="pill" id="btn-user-ota-update" style="width: 100%; text-align: center; padding: 11px; font-size: 13px; border-color: var(--accent-lime); color: var(--accent-lime);">
-            ✨ Buscar y aplicar actualización de la app
-          </button>
+        <button type="button" class="p6-row" id="set-row-privacy">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg></span>
+            <span class="p6-row-title">Memoria y privacidad</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <!-- Actualizaciones -->
+        <h2 class="p6-section-heading">Actualizaciones</h2>
+        <button type="button" class="p6-row" id="set-row-catalog">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span>
+            <span class="p6-row-title">Actualizar catálogo</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="set-row-version">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="12" y1="7" x2="12" y2="17"/><line x1="16" y1="10" x2="16" y2="14"/></svg></span>
+            <span class="p6-row-title">Versión de Spofy</span>
+          </span>
+          <span class="p6-row-right"><span class="p6-status-pill" id="settings-version-pill">Al día</span></span>
+        </button>
+
+        <!-- Below-the-fold Personal Settings -->
+        <h2 class="p6-section-heading">Datos y soporte</h2>
+        <button type="button" class="p6-row" id="set-row-storage">
+          <span class="p6-row-left"><span class="p6-row-title">Almacenamiento y caché</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+        <button type="button" class="p6-row" id="set-row-backup">
+          <span class="p6-row-left"><span class="p6-row-title">Respaldo personal</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+        <button type="button" class="p6-row" id="set-row-help">
+          <span class="p6-row-left"><span class="p6-row-title">Ayuda y Acerca de Spofy</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+        <button type="button" class="p6-row" id="set-row-reset" style="border-bottom:none;">
+          <span class="p6-row-left"><span class="p6-row-title" style="color:#FF9082;">Restablecer configuración</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== FULL-SCREEN ADMINISTRACIÓN (FASE 6 – DERECHA) ==================== -->
+    <div class="p6-full-screen admin-screen" id="admin-screen" role="dialog" aria-modal="true" aria-label="Administración de Spofy">
+      <header class="p6-header">
+        <button type="button" class="p6-back-btn" id="admin-back-btn" aria-label="Regresar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="ba-brand-center">
+          <svg width="24" height="20" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+            <rect x="0.5" y="7" width="3.2" height="8" rx="1.6" fill="#A9E86C"/>
+            <rect x="6" y="4" width="3.2" height="14" rx="1.6" fill="#C5F542"/>
+            <rect x="11.5" y="1" width="3.2" height="20" rx="1.6" fill="#C5F542"/>
+            <rect x="17" y="4.5" width="3.2" height="13" rx="1.6" fill="#A9E86C"/>
+            <rect x="22.5" y="8" width="3.2" height="6" rx="1.6" fill="#A9E86C"/>
+          </svg>
+          <span class="ba-brand-word">Spofy</span>
+        </div>
+        <div style="width:44px;"></div>
+      </header>
+
+      <div class="p6-scroll-body">
+        <h1 class="p6-main-title" style="margin-bottom:6px;">Administración</h1>
+        <div class="adm-badge-pill">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+          <span>Modo editor</span>
         </div>
 
-        <!-- 3. Personalize User Name on their own device -->
-        <div class="form-group" style="margin-bottom: 14px;">
-          <label class="form-label">Tu nombre para el saludo ("Hola, ...")</label>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="user-personal-name" class="form-input" placeholder="Tu nombre" />
-            <button type="button" class="pill" id="btn-save-personal-name" style="padding: 0 16px; border-color: var(--accent-mint); color: var(--accent-cream);">
-              Guardar
-            </button>
+        <!-- Catálogo musical Stats Card -->
+        <div class="adm-stats-card">
+          <div class="adm-stats-content">
+            <div class="adm-stats-title">Catálogo musical</div>
+            <div class="adm-stats-grid">
+              <button type="button" class="adm-stat-col" id="adm-stat-btn-songs">
+                <div class="adm-stat-num" id="adm-stat-songs">0</div>
+                <div class="adm-stat-lbl">Canciones</div>
+              </button>
+              <button type="button" class="adm-stat-col" id="adm-stat-btn-albums">
+                <div class="adm-stat-num" id="adm-stat-albums">0</div>
+                <div class="adm-stat-lbl">Álbumes</div>
+              </button>
+              <button type="button" class="adm-stat-col" id="adm-stat-btn-artists">
+                <div class="adm-stat-num" id="adm-stat-artists">0</div>
+                <div class="adm-stat-lbl">Artistas</div>
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- 4. Player Preferences (Phase 3) -->
-        <div style="background: rgba(15, 56, 48, 0.72); border: 1px solid var(--border-mint); border-radius: 16px; padding: 12px 14px;">
-          <h4 style="font-size: 13px; font-weight: 900; color: var(--accent-cream); margin-bottom: 10px;">Preferencias del reproductor</h4>
-          <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; font-weight:700; color:#FFFBEF; margin-bottom:10px; cursor:pointer;">
-            <span>Fondo dinámico del reproductor</span>
-            <input type="checkbox" id="toggle-dynamic-bg" checked style="width:18px; height:18px; accent-color:#C5F542;" />
-          </label>
-          <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; font-weight:700; color:#FFFBEF; cursor:pointer;">
-            <span>Mostrar etiqueta de formato (FLAC/MP3)</span>
-            <input type="checkbox" id="toggle-format-badge" checked style="width:18px; height:18px; accent-color:#C5F542;" />
-          </label>
+        <!-- Primary Action Buttons: Subir audio | Sincronizar -->
+        <div class="adm-primary-actions">
+          <button type="button" class="adm-btn-upload" id="adm-btn-upload">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Subir audio</span>
+          </button>
+          <button type="button" class="adm-btn-sync" id="adm-btn-sync">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>Sincronizar</span>
+          </button>
         </div>
+
+        <!-- Almacenamiento -->
+        <h2 class="p6-section-heading" style="display:flex; align-items:center; gap:8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CFF2D8" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          <span>Almacenamiento</span>
+        </h2>
+
+        <div class="adm-storage-row">
+          <div class="adm-storage-head"><span>Google Drive</span><span id="adm-drive-label">Consultando...</span></div>
+          <div class="adm-bar-track"><div class="adm-bar-fill drive" id="adm-drive-bar" style="width:12%;"></div></div>
+        </div>
+        <div class="adm-storage-row">
+          <div class="adm-storage-head"><span>Supabase</span><span id="adm-sb-label">Consultando...</span></div>
+          <div class="adm-bar-track"><div class="adm-bar-fill supabase" id="adm-sb-bar" style="width:12%;"></div></div>
+        </div>
+
+        <!-- Herramientas -->
+        <h2 class="p6-section-heading">Herramientas</h2>
+        <button type="button" class="p6-row" id="adm-row-manage-songs">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+            <span class="p6-row-title">Gestionar canciones</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="adm-row-backups">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span>
+            <span class="p6-row-title">Copias de seguridad</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="adm-row-activity">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+            <span class="p6-row-title">Registro de actividad</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="adm-row-diagnostics">
+          <span class="p6-row-left">
+            <span class="p6-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+            <span class="p6-row-title">Diagnóstico del sistema</span>
+          </span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="adm-row-bulby-admin">
+          <span class="p6-row-left"><span class="p6-row-title">Administración de Bulby</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <button type="button" class="p6-row" id="adm-row-trash">
+          <span class="p6-row-left"><span class="p6-row-title">Papelera y recuperación</span></span>
+          <span class="p6-row-right">›</span>
+        </button>
+
+        <div class="p6-row" style="cursor:default; border-bottom:none;">
+          <span class="p6-row-left"><span class="p6-row-title">Bloqueo por inactividad</span></span>
+          <select id="adm-lock-timeout" class="form-select" style="width:auto; padding:6px 10px; font-size:12.5px;">
+            <option value="1">1 min</option>
+            <option value="5" selected>5 min</option>
+            <option value="10">10 min</option>
+            <option value="15">15 min</option>
+          </select>
+        </div>
+
+        <!-- Salir del modo editor (Coral Outline matching Right Reference) -->
+        <button type="button" class="adm-exit-btn" id="adm-exit-editor-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Salir del modo editor</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== SERVER-BACKED ADMIN AUTHENTICATION MODAL ==================== -->
+    <div class="modal-overlay" id="admin-auth-modal">
+      <div class="modal-sheet" style="max-width: 360px; margin: auto; border-radius: 24px; border: 1.5px solid var(--accent-mint); padding: 22px 20px;">
+        <div class="section-header" style="margin-bottom: 8px;">
+          <h3 class="section-title">Acceso administrativo</h3>
+          <button type="button" class="icon-btn" id="btn-close-admin-auth" aria-label="Cerrar">✕</button>
+        </div>
+        <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px; line-height:1.4;">
+          Inicia sesión con tu cuenta autorizada de administrador en Supabase Auth. El rol se valida directamente en el servidor.
+        </p>
+        <div class="form-group">
+          <label class="form-label">Correo electrónico</label>
+          <input type="email" id="adm-auth-email" class="form-input" placeholder="admin@tu-correo.com" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contraseña</label>
+          <input type="password" id="adm-auth-pass" class="form-input" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <p id="adm-auth-error" style="font-size:12px; color:#FF6B7A; min-height:16px; margin-bottom:10px;"></p>
+        <button type="button" class="btn-primary-emerald" id="btn-submit-admin-auth" style="margin-bottom:10px;">Iniciar sesión administrativa</button>
+        <button type="button" class="p4-sec-link" id="btn-adm-recover" style="width:100%; text-align:center; font-size:12.5px;">Recuperar contraseña</button>
       </div>
     </div>
 
@@ -1285,22 +1505,7 @@
       <button type="button" class="p4-undo-btn" id="p4-undo-btn">Deshacer</button>
     </div>
 
-    <!-- ==================== SECRET ADMIN PIN MODAL (1234) ==================== -->
-    <div class="modal-overlay" id="pin-modal">
-      <div class="modal-sheet" style="max-width: 340px; margin: auto; border-radius: 24px; border: 2px solid var(--accent-mint); padding: 22px 20px;">
-        <div class="section-header" style="margin-bottom: 8px;">
-          <h3 class="section-title">🔐 Modo Editor Spofy</h3>
-          <button class="icon-btn" id="btn-close-pin-modal">✕</button>
-        </div>
-        <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">
-          Ingresa tu PIN secreto para desbloquear la subida de canciones a Supabase y ajustes de administrador.
-        </p>
-        <div class="form-group">
-          <input type="password" id="admin-pin-input" inputmode="numeric" maxlength="8" class="form-input" placeholder="••••" style="text-align: center; font-size: 22px; letter-spacing: 8px; font-weight: 900;" />
-        </div>
-        <button class="btn-primary-emerald" id="btn-submit-pin">Desbloquear Modo Editor</button>
-      </div>
-    </div>
+    <!-- Phase 6 removes insecure hardcoded PIN modal; replaced by #admin-auth-modal above -->
   </div>
 
   <script src="js/metadata.js"></script>
@@ -1330,6 +1535,12 @@
   <script src="js/bulby-ai-client.js"></script>
   <script src="js/bulby-voice.js"></script>
   <script src="js/bulby-chat.js"></script>
+  <script src="js/user-preferences.js"></script>
+  <script src="js/admin-auth.js"></script>
+  <script src="js/activity-log.js"></script>
+  <script src="js/diagnostics.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/admin.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
