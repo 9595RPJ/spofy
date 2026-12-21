@@ -68,9 +68,11 @@
             <g fill="#ff9082" stroke="none"><ellipse cx="428" cy="966" rx="27" ry="12"/><ellipse cx="674" cy="917" rx="11" ry="9"/></g>
             <path d="M570 910Q592 901 613 906" fill="none" stroke="#edffdc" stroke-width="4"/>
             <path d="M580 919l5 3M610 915l2 -4" stroke-width="3"/>
-            <path d="M505 957C529 975 568 931 626 935Q640 936 648 928M510 960C550 1049 637 1023 644 934" fill="#65101c" stroke-width="5"/>
-            <path d="M538 990Q574 946 618 995Q578 1036 538 990" fill="#ff7169" stroke="#320619" stroke-width="3"/>
-            <path d="M526 961l11 11 7 -14M620 936l10 12 5 -12" stroke-width="2.5" fill="white"/>
+            <g id="${p}-mouth">
+              <path d="M505 957C529 975 568 931 626 935Q640 936 648 928M510 960C550 1049 637 1023 644 934" fill="#65101c" stroke-width="5"/>
+              <path d="M538 990Q574 946 618 995Q578 1036 538 990" fill="#ff7169" stroke="#320619" stroke-width="3"/>
+              <path d="M526 961l11 11 7 -14M620 936l10 12 5 -12" stroke-width="2.5" fill="white"/>
+            </g>
             <ellipse cx="289" cy="951" rx="94" ry="106" fill="url(#${p}-dark)"/>
             <ellipse cx="269" cy="951" rx="84" ry="105" fill="url(#${p}-dark)"/>
             <ellipse cx="260" cy="950" rx="69" ry="90" fill="url(#${p}-ring)" stroke="none"/>
