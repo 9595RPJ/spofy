@@ -81,6 +81,8 @@ class SpofyApp {
     this.avatarTapTimer = null;
     this._initialized = false;
     this._isSyncingCloud = false;
+    this.activeScreenId = 'screen-home';
+    this.homeController = null;
   }
 
   async init() {
@@ -92,6 +94,10 @@ class SpofyApp {
     // 1. Instant local initialization (never blocked by network or cloud latency)
     this.loadLocalState();
     this.bindAudioEvents();
+    if (window.HomeController) {
+      this.homeController = new window.HomeController(this);
+      this.homeController.init();
+    }
     this.bindUIEvents();
     this.applyUserConfigToUI();
 
@@ -106,6 +112,9 @@ class SpofyApp {
     if (this.tracks.length > 0) {
       this.queue = [...this.tracks];
       await this.loadTrack(0, false);
+    } else {
+      const mp = document.getElementById('mini-player');
+      if (mp) mp.classList.add('is-empty');
     }
 
     // 2. Background cloud sync (non-blocking: welcome & Home never wait on Supabase/Drive)
@@ -118,6 +127,9 @@ class SpofyApp {
           this.queue = [...this.tracks];
           const newIdx = currentTrackId ? this.queue.findIndex((t) => t.id === currentTrackId) : 0;
           this.currentIndex = newIdx >= 0 ? newIdx : 0;
+          if (!this.audio.src && this.queue.length) {
+            await this.loadTrack(this.currentIndex, false);
+          }
         }
         await this.renderAll();
       })
@@ -256,13 +268,18 @@ class SpofyApp {
   bindAudioEvents() {
     this.audio.addEventListener('timeupdate', () => {
       const cur = this.audio.currentTime || 0;
-      const dur = this.audio.duration || (this.getCurrentTrack()?.duration || 200);
+      const curTrack = this.getCurrentTrack();
+      const dur = this.audio.duration || (curTrack?.duration || 200);
       const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
 
       document.getElementById('mini-progress-fill').style.width = `${pct}%`;
       document.getElementById('fp-seek-slider').value = pct;
       document.getElementById('fp-current-time').textContent = this.formatTime(cur);
       document.getElementById('fp-total-time').textContent = this.formatTime(dur);
+
+      if (this.isPlaying && curTrack && window.playbackHistory) {
+        window.playbackHistory.updatePosition(curTrack.id, cur, dur);
+      }
     });
 
     this.audio.addEventListener('ended', () => {
@@ -277,11 +294,21 @@ class SpofyApp {
     this.audio.addEventListener('play', () => {
       this.isPlaying = true;
       this.updatePlayIcons();
+      const cur = this.getCurrentTrack();
+      if (cur && window.playbackHistory && this._recordedPlayId !== cur.id) {
+        this._recordedPlayId = cur.id;
+        window.playbackHistory.recordPlayStart(cur, this.audio.currentTime || 0);
+        if (this.homeController) {
+          this.homeController.renderContinueListening();
+        }
+      }
+      if (this.homeController) this.homeController.onAudioStateChanged(true);
     });
 
     this.audio.addEventListener('pause', () => {
       this.isPlaying = false;
       this.updatePlayIcons();
+      if (this.homeController) this.homeController.onAudioStateChanged(false);
     });
   }
 
@@ -289,53 +316,124 @@ class SpofyApp {
     return this.queue[this.currentIndex] || this.tracks[0];
   }
 
-  // Check if a live internet chart song exists in user's Supabase catalog so we play the full track!
+  hasFullCatalogMatch(track) {
+    if (!track || !track.isPreview) return true;
+    const normTitle = (track.title || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
+    const normArtist = (track.artist || '').toLowerCase().split(/[,&]/)[0].trim();
+    return this.tracks.some(
+      (t) =>
+        !t.isPreview &&
+        (t.title || '').toLowerCase().replace(/\(.*?\)/g, '').trim() === normTitle &&
+        (t.artist || '').toLowerCase().includes(normArtist)
+    );
+  }
+
+  // Check if a live internet chart song exists in user's Supabase/Drive catalog so we play the full track!
   findFullSupabaseMatch(track) {
-    if (!track.isPreview) return track;
+    if (!track || !track.isPreview) return track;
+    const normTitle = (track.title || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
+    const normArtist = (track.artist || '').toLowerCase().split(/[,&]/)[0].trim();
     const match = this.tracks.find(
       (t) =>
-        t.title.toLowerCase() === track.title.toLowerCase() &&
-        t.artist.toLowerCase().includes(track.artist.toLowerCase().split(' ')[0])
+        !t.isPreview &&
+        (t.title || '').toLowerCase().replace(/\(.*?\)/g, '').trim() === normTitle &&
+        (t.artist || '').toLowerCase().includes(normArtist)
     );
     return match || track;
   }
 
-  async loadTrack(index, autoPlay = true) {
+  async playFromList(list, index, options = {}) {
+    if (!Array.isArray(list) || !list.length) return;
+    this.queue = [...list];
+    await this.loadTrack(index, true, options);
+  }
+
+  async downloadSingleTrackOffline(track) {
+    if (!track) return;
+    this.showToast(`Guardando "${track.title}" offline...`);
+    try {
+      const blobId = await window.storageEngine.downloadTrackForOffline(track);
+      if (typeof blobId === 'string') track.blobId = blobId;
+      this.saveLocalState();
+      await this.updateOfflineButtonState(track);
+      this.showToast('Disponible sin internet');
+    } catch (e) {
+      this.showToast('No se pudo guardar offline en este momento');
+    }
+  }
+
+  async loadTrack(index, autoPlay = true, options = {}) {
     if (!this.queue.length) this.queue = [...this.tracks];
     if (index < 0) index = this.queue.length - 1;
     if (index >= this.queue.length) index = 0;
     this.currentIndex = index;
 
     const rawTrack = this.getCurrentTrack();
-    if (!rawTrack) return;
+    if (!rawTrack) {
+      const mp = document.getElementById('mini-player');
+      if (mp) mp.classList.add('is-empty');
+      return;
+    }
     const track = this.findFullSupabaseMatch(rawTrack);
+    this._recordedPlayId = null;
+
+    const mp = document.getElementById('mini-player');
+    if (mp) mp.classList.remove('is-empty');
 
     const playableUrl = await window.storageEngine.resolvePlayableUrl(track);
-    const coverUrl = (await window.storageEngine.resolveCoverUrl(track.coverUrl)) || 'assets/bulby-tree-cover.png';
+    const coverUrl = window.coverManager
+      ? await window.coverManager.resolveTrackCover(track)
+      : (await window.storageEngine.resolveCoverUrl(track.coverUrl)) || 'assets/bulby-tree-cover.png';
 
     if (playableUrl) {
       this.audio.src = playableUrl;
       this.audio.playbackRate = this.playbackSpeeds[this.speedIndex];
+
+      // Restore saved playback position if requested from History
+      if (options.resumeFromHistory && window.playbackHistory) {
+        const resumeAt = window.playbackHistory.getResumePosition(track.id);
+        if (resumeAt > 0) {
+          this.audio.addEventListener(
+            'loadedmetadata',
+            () => {
+              if (resumeAt < (this.audio.duration || Infinity) - 5) {
+                this.audio.currentTime = resumeAt;
+              }
+            },
+            { once: true }
+          );
+        }
+      }
     }
 
     document.getElementById('mini-title').textContent = track.title;
-    document.getElementById('mini-artist').textContent = track.album
-      ? `${track.artist} · ${track.album}`
+    document.getElementById('mini-artist').textContent = track.isPreview
+      ? `${track.artist} · Vista previa 30s`
       : track.artist;
-    document.getElementById('mini-cover').src = coverUrl;
+
+    const miniCoverEl = document.getElementById('mini-cover');
+    const fpCoverEl = document.getElementById('fp-cover');
+    if (miniCoverEl) {
+      miniCoverEl.src = coverUrl;
+      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, coverUrl);
+    }
+    if (fpCoverEl) {
+      fpCoverEl.src = coverUrl;
+      if (window.coverManager) window.coverManager.bindImageFallback(fpCoverEl, coverUrl);
+    }
 
     document.getElementById('fp-title').textContent = track.title;
     document.getElementById('fp-artist').textContent = track.artist;
     document.getElementById('fp-album').textContent = track.isPreview
-      ? `${track.album || 'Top Chart'} · Vista Previa 30s 🌐`
-      : `${track.album || 'Spofy Cloud'} · Audio Completo ☁️`;
-    document.getElementById('fp-cover').src = coverUrl;
+      ? `${track.album || 'Tendencias'} · Vista Previa 30s`
+      : `${track.album || 'Spofy'}`;
     document.getElementById('fp-total-time').textContent = this.formatTime(track.duration || 30);
 
     this.updateLikeButtons();
     await this.updateOfflineButtonState(track);
-    this.renderHomeTracks();
-    this.renderFavorites();
+    if (this.homeController) {
+      this.homeController.updateActiveIndicators();
+    }
 
     if (autoPlay && playableUrl) {
       try {
@@ -394,9 +492,17 @@ class SpofyApp {
     const miniBtn = document.getElementById('mini-like-btn');
     const fpBtn = document.getElementById('fp-like-btn');
 
-    miniBtn.style.color = liked ? 'var(--accent-coral)' : 'var(--text-primary)';
-    fpBtn.style.color = liked ? 'var(--accent-coral)' : 'var(--text-primary)';
-    fpBtn.querySelector('svg').setAttribute('fill', liked ? 'currentColor' : 'none');
+    if (miniBtn) {
+      miniBtn.classList.toggle('is-liked', liked);
+      miniBtn.style.color = liked ? 'var(--sp-coral, #FF6B7A)' : 'var(--sp-warm-white, #FFFBEF)';
+      const mSvg = miniBtn.querySelector('svg');
+      if (mSvg) mSvg.setAttribute('fill', liked ? 'currentColor' : 'none');
+    }
+    if (fpBtn) {
+      fpBtn.style.color = liked ? 'var(--accent-coral)' : 'var(--text-primary)';
+      const fSvg = fpBtn.querySelector('svg');
+      if (fSvg) fSvg.setAttribute('fill', liked ? 'currentColor' : 'none');
+    }
   }
 
   async updateOfflineButtonState(track) {
@@ -415,7 +521,11 @@ class SpofyApp {
 
   // ==================== RENDERING SCREENS ====================
   async renderAll() {
-    await this.renderHomeTracks();
+    if (this.homeController) {
+      await this.homeController.renderAllSections();
+    } else {
+      await this.renderHomeTracks();
+    }
     await this.renderLibrary();
     await this.renderFavorites();
   }
@@ -486,9 +596,15 @@ class SpofyApp {
     this.saveLocalState();
     window.storageEngine.syncTrackToSupabase(t);
     this.updateLikeButtons();
-    this.renderHomeTracks();
+    if (this.homeController) {
+      this.homeController.onFavoriteToggled(t.liked);
+      this.homeController.renderCollection();
+      this.homeController.renderBulbyRecommendations();
+    } else {
+      this.renderHomeTracks();
+    }
     this.renderFavorites();
-    this.showToast(t.liked ? 'Añadido a Favoritos ❤️' : 'Quitado de Favoritos');
+    this.showToast(t.liked ? 'Añadido a Favoritos' : 'Quitado de Favoritos');
   }
 
   async renderLibrary() {
@@ -801,6 +917,19 @@ class SpofyApp {
 
   // ==================== UI EVENTS & NAVIGATION ====================
   switchScreen(targetId) {
+    const scroller = document.querySelector('.screen-container');
+
+    // Save Home scroll position when leaving Home
+    if (this.activeScreenId === 'screen-home' && targetId !== 'screen-home' && scroller && this.homeController) {
+      this.homeController.savedScrollTop = scroller.scrollTop;
+    }
+
+    // Tapping active Inicio scrolls smoothly back to top
+    if (this.activeScreenId === 'screen-home' && targetId === 'screen-home' && scroller) {
+      scroller.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     const target = document.getElementById(targetId);
     if (target) target.classList.add('active');
@@ -808,6 +937,16 @@ class SpofyApp {
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-target') === targetId);
     });
+
+    this.activeScreenId = targetId;
+
+    if (this.homeController) {
+      const isHome = targetId === 'screen-home';
+      this.homeController.setHomeVisible(isHome);
+      if (scroller) {
+        scroller.scrollTop = isHome ? this.homeController.savedScrollTop : 0;
+      }
+    }
   }
 
   bindUIEvents() {
@@ -818,37 +957,12 @@ class SpofyApp {
       });
     });
 
-    // 3 Quick Tiles on Home
-    document.getElementById('tile-recommended').addEventListener('click', () => {
-      this.queue = [...this.tracks];
-      this.loadTrack(0, true);
-      this.showToast('Reproduciendo Recomendado para ti ✨');
-    });
-    document.getElementById('tile-favorites').addEventListener('click', () => {
-      this.switchScreen('screen-favorites');
-    });
-    document.getElementById('tile-explore-genres').addEventListener('click', () => {
-      this.switchScreen('screen-search');
-    });
-
-    document.getElementById('btn-open-mood-from-home').addEventListener('click', () => {
-      this.switchScreen('screen-favorites');
-    });
-
-    // Sugerencias de Spofy cards
-    document.querySelectorAll('#spofy-suggestions-list .suggestion-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        this.queue = [...this.tracks];
-        this.loadTrack(0, true);
-        this.showToast('Reproduciendo sugerencia de Bulby 🌿');
-      });
-    });
-
     // Bulby Chat Modal open/close & messages
     const openBulbyChat = () => document.getElementById('bulby-chat-modal').classList.add('open');
     const closeBulbyChat = () => document.getElementById('bulby-chat-modal').classList.remove('open');
 
-    document.getElementById('btn-open-bulby-chat').addEventListener('click', openBulbyChat);
+    const talkBulbyBtn = document.getElementById('btn-open-bulby-chat');
+    if (talkBulbyBtn) talkBulbyBtn.addEventListener('click', openBulbyChat);
     document.getElementById('btn-close-bulby-chat').addEventListener('click', closeBulbyChat);
 
     document.getElementById('btn-send-bulby-chat').addEventListener('click', () => {
@@ -908,18 +1022,11 @@ class SpofyApp {
       });
     });
 
-    // Mood Picker Cards (04 ¿Cómo te sientes hoy?)
+    // Legacy mood cards selector (moved to Home in Phase 2 — safely guarded)
     document.querySelectorAll('#mood-cards-grid .mood-card').forEach((card) => {
       card.addEventListener('click', () => {
-        document.querySelectorAll('#mood-cards-grid .mood-card').forEach((c) => c.classList.remove('active'));
-        card.classList.add('active');
         const expr = card.getAttribute('data-expr');
-        const label = card.querySelector('.mood-label').textContent;
-        this.setBulbyExpression(expr);
-        document.getElementById('mood-bulby-status').textContent = `¡Bulby sintonizó tu mood: ${label}! 🎵`;
-        this.queue = [...this.tracks];
-        this.loadTrack(0, true);
-        this.showToast(`Mood "${label}" activado con Bulby ✨`);
+        if (expr) this.setBulbyExpression(expr);
       });
     });
 
@@ -1212,16 +1319,20 @@ class SpofyApp {
       }
     });
 
-    // Secret 5-tap on Bulby corner avatar to unlock Editor Mode with PIN 1234
+    // Secret 5-tap on Bulby avatar to unlock Editor Mode with PIN 1234
+    // Single tap shows happy reaction & opens assistant only if user is not tapping 5x
     const handleBulbyAvatarTap = () => {
+      if (this.homeController && this.homeController.bulby) {
+        this.homeController.bulby.triggerTapReaction();
+      }
       this.avatarTapCount++;
       clearTimeout(this.avatarTapTimer);
       this.avatarTapTimer = setTimeout(() => {
-        if (this.avatarTapCount > 0 && this.avatarTapCount < 5) {
+        if (this.avatarTapCount === 1) {
           openBulbyChat();
         }
         this.avatarTapCount = 0;
-      }, 450);
+      }, 380);
 
       if (this.avatarTapCount >= 5) {
         clearTimeout(this.avatarTapTimer);
@@ -1288,6 +1399,13 @@ class SpofyApp {
       e.stopPropagation();
       this.togglePlay();
     });
+    const miniNextBtn = document.getElementById('mini-next-btn');
+    if (miniNextBtn) {
+      miniNextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.nextTrack();
+      });
+    }
     document.getElementById('fp-play-btn').addEventListener('click', () => this.togglePlay());
     document.getElementById('fp-next-btn').addEventListener('click', () => this.nextTrack());
     document.getElementById('fp-prev-btn').addEventListener('click', () => this.prevTrack());
@@ -1495,6 +1613,7 @@ class SpofyApp {
       if (chatMicBtn) chatMicBtn.classList.toggle('listening', listening && this.activeVoiceTarget === 'chat');
       if (searchMicBtn) searchMicBtn.classList.toggle('listening', listening && this.activeVoiceTarget === 'search');
       if (liveBanner) liveBanner.classList.toggle('active', listening && this.activeVoiceTarget === 'chat');
+      if (this.homeController) this.homeController.onVoiceStateChanged(listening);
     };
 
     this.recognition.onstart = () => {
@@ -1595,7 +1714,21 @@ class SpofyApp {
   applyUserConfigToUI() {
     const cfg = window.storageEngine.config;
     const name = (cfg.userName || '').trim();
-    document.getElementById('greeting-name').textContent = name ? `Hola, ${name}` : 'Hola,';
+    const prefixEl = document.getElementById('greeting-prefix');
+    const nameEl = document.getElementById('greeting-user-name');
+    const lineEl = document.getElementById('greeting-name');
+
+    if (prefixEl && nameEl) {
+      prefixEl.textContent = name ? 'Hola, ' : '¡Hola!';
+      nameEl.textContent = name;
+      if (lineEl) {
+        if (name.length > 18) lineEl.style.fontSize = '21px';
+        else if (name.length > 12) lineEl.style.fontSize = '24px';
+        else lineEl.style.fontSize = '';
+      }
+    } else if (lineEl) {
+      lineEl.textContent = name ? `Hola, ${name}` : '¡Hola!';
+    }
 
     document.getElementById('cfg-username').value = name;
     document.getElementById('cfg-provider').value = cfg.provider || 'supabase';
