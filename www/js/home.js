@@ -667,17 +667,24 @@
       if (qaFav) qaFav.addEventListener('click', () => this.app.switchScreen('screen-favorites'));
 
       const qaDl = document.getElementById('qa-btn-downloads');
-      if (qaDl) qaDl.addEventListener('click', () => this.openDownloadsModal());
+      if (qaDl) {
+        qaDl.addEventListener('click', () => {
+          if (this.app.libraryController) {
+            this.app.switchScreen('screen-library');
+            this.app.libraryController.openDownloadsView();
+          } else {
+            this.openDownloadsModal();
+          }
+        });
+      }
 
       const qaPl = document.getElementById('qa-btn-playlists');
       if (qaPl) {
         qaPl.addEventListener('click', () => {
-          this.app.libraryFilter = 'spofy_playlists';
-          document.querySelectorAll('#library-filter-pills .pill').forEach((p) => {
-            p.classList.toggle('active', p.getAttribute('data-lib') === 'spofy_playlists');
-          });
-          this.app.renderLibrary();
           this.app.switchScreen('screen-library');
+          if (this.app.libraryController) {
+            this.app.libraryController.setTab('playlists');
+          }
         });
       }
 
