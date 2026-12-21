@@ -165,7 +165,10 @@
       }
 
       div.addEventListener('click', () => {
-        this.app.playFromList(listRef, index, { resumeFromHistory: Boolean(options.allowResume) });
+        this.app.playFromList(listRef, index, {
+          resumeFromHistory: Boolean(options.allowResume),
+          contextLabel: options.contextLabel || 'Tu música'
+        });
       });
 
       return div;
@@ -194,7 +197,12 @@
 
       const frag = document.createDocumentFragment();
       list.forEach((trk, idx) => {
-        frag.appendChild(this.createTrackTileEl(trk, idx, list, { allowResume: hasHistory }));
+        frag.appendChild(
+          this.createTrackTileEl(trk, idx, list, {
+            allowResume: hasHistory,
+            contextLabel: hasHistory ? 'Sigue escuchando' : 'Empieza a escuchar'
+          })
+        );
       });
       container.appendChild(frag);
     }
@@ -234,7 +242,7 @@
         const playBtn = card.querySelector('.mfy-play-btn');
         playBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.app.playFromList(pl.tracks, 0);
+          this.app.playFromList(pl.tracks, 0, { contextLabel: pl.title });
           this.app.showToast(`Reproduciendo ${pl.title}`);
         });
 
@@ -340,7 +348,7 @@
             this.openPlaylistDetail(t.artist, `${artistTracks.length} canciones`, artistTracks);
             return;
           }
-          this.app.playFromList(list, idx);
+          this.app.playFromList(list, idx, { contextLabel: 'Tu música' });
         });
 
         row.querySelector('.btn-col-like').addEventListener('click', (e) => {
@@ -389,7 +397,7 @@
 
       const frag = document.createDocumentFragment();
       rec.tracks.forEach((trk, idx) => {
-        frag.appendChild(this.createTrackTileEl(trk, idx, rec.tracks));
+        frag.appendChild(this.createTrackTileEl(trk, idx, rec.tracks, { contextLabel: 'Bulby te recomienda' }));
       });
       container.appendChild(frag);
     }
@@ -440,7 +448,7 @@
         }
         if (sec) sec.style.display = '';
         const frag = document.createDocumentFragment();
-        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks, { showRank: true })));
+        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks, { showRank: true, contextLabel: 'Top México' })));
         container.appendChild(frag);
       } catch (_) {
         container.innerHTML = '<p class="subtle-empty-note">Sin conexión para cargar tendencias en este momento.</p>';
@@ -461,7 +469,7 @@
         }
         if (sec) sec.style.display = '';
         const frag = document.createDocumentFragment();
-        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks, { showRank: true })));
+        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks, { showRank: true, contextLabel: 'Top mundial' })));
         container.appendChild(frag);
       } catch (_) {
         container.innerHTML = '<p class="subtle-empty-note">Sin conexión para cargar el ranking internacional.</p>';
@@ -483,7 +491,7 @@
         }
         if (sec) sec.style.display = '';
         const frag = document.createDocumentFragment();
-        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks)));
+        tracks.forEach((trk, idx) => frag.appendChild(this.createTrackTileEl(trk, idx, tracks, { contextLabel: 'Recién lanzado' })));
         container.appendChild(frag);
       } catch (_) {
         container.innerHTML = '<p class="subtle-empty-note">Sin conexión para consultar lanzamientos recientes.</p>';
@@ -524,7 +532,7 @@
         window.coverManager.bindImageFallback(row.querySelector('img'), cover);
         row.addEventListener('click', (e) => {
           if (e.target.closest('.btn-del-hist')) return;
-          this.app.playFromList(recent, idx, { resumeFromHistory: true });
+          this.app.playFromList(recent, idx, { resumeFromHistory: true, contextLabel: 'Sigue escuchando' });
           modal.classList.remove('open');
         });
         row.querySelector('.btn-del-hist').addEventListener('click', (e) => {
@@ -581,7 +589,7 @@
 
         row.addEventListener('click', (e) => {
           if (e.target.closest('.btn-rm-dl')) return;
-          this.app.playFromList(offlineTracks, idx);
+          this.app.playFromList(offlineTracks, idx, { contextLabel: 'Reproduciendo desde descargas' });
           modal.classList.remove('open');
         });
 
@@ -621,7 +629,7 @@
       if (playAllBtn) {
         playAllBtn.onclick = () => {
           if (tracks && tracks.length) {
-            this.app.playFromList(tracks, 0);
+            this.app.playFromList(tracks, 0, { contextLabel: title });
             modal.classList.remove('open');
           }
         };
@@ -644,7 +652,7 @@
         `;
         window.coverManager.bindImageFallback(row.querySelector('img'), cover);
         row.addEventListener('click', () => {
-          this.app.playFromList(tracks, idx);
+          this.app.playFromList(tracks, idx, { contextLabel: title });
           modal.classList.remove('open');
         });
         frag.appendChild(row);
@@ -746,7 +754,7 @@
             if (playMoodBtn) {
               playMoodBtn.addEventListener('click', () => {
                 if (sel.tracks.length) {
-                  this.app.playFromList(sel.tracks, 0);
+                  this.app.playFromList(sel.tracks, 0, { contextLabel: `Mood ${sel.label}` });
                   this.app.showToast(`Reproduciendo mood ${sel.label}`);
                 }
               });
