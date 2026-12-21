@@ -3,7 +3,7 @@
 // and use Network-First so updates pushed to GitHub appear immediately when online
 // while remaining 100% functional offline. Never touches IndexedDB user data.
 
-const CACHE_NAME = 'spofy-ota-cache-v4';
+const CACHE_NAME = 'spofy-ota-cache-v5';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
   './css/bulby.css',
   './css/home.css',
   './css/player.css',
+  './css/phase4.css',
   './js/metadata.js',
   './js/storage.js',
   './js/cover-manager.js',
@@ -30,6 +31,11 @@ const PRECACHE_URLS = [
   './js/audio-metadata.js',
   './js/player-gestures.js',
   './js/player-ui.js',
+  './js/search-history.js',
+  './js/download-manager.js',
+  './js/search.js',
+  './js/library.js',
+  './js/favorites.js',
   './js/app.js',
   './assets/app-icon.png',
   './assets/bulby-sing.png',
