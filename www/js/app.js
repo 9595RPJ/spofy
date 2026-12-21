@@ -1320,22 +1320,40 @@ class SpofyApp {
     });
 
     // Secret 5-tap on Bulby avatar to unlock Editor Mode with PIN 1234
-    // Single tap shows happy reaction & opens assistant only if user is not tapping 5x
+    // Single tap opens assistant cleanly; 2+ rapid taps suppress assistant so 5 taps open #pin-modal reliably
+    let singleTapChatTimer = null;
     const handleBulbyAvatarTap = () => {
       if (this.homeController && this.homeController.bulby) {
         this.homeController.bulby.triggerTapReaction();
       }
       this.avatarTapCount++;
+
+      // Cancel single-tap assistant opening as soon as a 2nd tap arrives
+      if (this.avatarTapCount >= 2 && singleTapChatTimer) {
+        clearTimeout(singleTapChatTimer);
+        singleTapChatTimer = null;
+      }
+
+      // Reset multi-tap counter only after 2.2s of inactivity
       clearTimeout(this.avatarTapTimer);
       this.avatarTapTimer = setTimeout(() => {
-        if (this.avatarTapCount === 1) {
-          openBulbyChat();
-        }
         this.avatarTapCount = 0;
-      }, 380);
+      }, 2200);
 
-      if (this.avatarTapCount >= 5) {
+      if (this.avatarTapCount === 1) {
+        singleTapChatTimer = setTimeout(() => {
+          singleTapChatTimer = null;
+          if (this.avatarTapCount === 1) {
+            this.avatarTapCount = 0;
+            openBulbyChat();
+          }
+        }, 480);
+      } else if (this.avatarTapCount >= 5) {
         clearTimeout(this.avatarTapTimer);
+        if (singleTapChatTimer) {
+          clearTimeout(singleTapChatTimer);
+          singleTapChatTimer = null;
+        }
         this.avatarTapCount = 0;
         const pinInput = document.getElementById('admin-pin-input');
         pinInput.value = '';
