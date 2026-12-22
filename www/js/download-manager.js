@@ -133,11 +133,18 @@
       }
     }
 
-    // Verify real IndexedDB existence for every track in catalog
+    // Verify real IndexedDB existence for every track in catalog (isolated store for pilot tracks)
     async getVerifiedDownloadedTracks(catalogTracks) {
       const verified = [];
       const offlineMap = window.storageEngine ? window.storageEngine.getOfflineMap() : {};
+      const pilotMap = window.spofyPilotMode ? window.spofyPilotMode.offlineStore.getOfflineMap() : {};
       for (const t of catalogTracks || []) {
+        if (window.spofyPilotMode && window.spofyPilotMode.isPilotTrack(t)) {
+          const pBlobId = t.blobId || pilotMap[t.id] || `pilot_blob_${t.id}`;
+          const pExists = await window.spofyPilotMode.offlineStore.hasBlob(pBlobId);
+          if (pExists) verified.push({ track: t, blobId: pBlobId, isOnlyLocalCopy: false });
+          continue;
+        }
         const isDirectLocal = Boolean(t.audioUrl && t.audioUrl.startsWith('idb://'));
         const lookupId = isDirectLocal
           ? t.audioUrl.replace('idb://', '')

@@ -80,7 +80,7 @@
       const a = this.app.audio;
       if (!a) return;
       this.wasPlayingBeforeVoice = !a.paused;
-      this.savedMusicVolume = a.volume || 1;
+      this.savedMusicVolume = typeof a.volume === 'number' && !isNaN(a.volume) ? a.volume : 1;
       if (!a.paused) {
         a.pause(); // Pausing prevents mic feedback loops in Android WebView
       }
@@ -89,7 +89,9 @@
     restoreMusicAfterVoice(skipResume) {
       const a = this.app.audio;
       if (!a) return;
-      a.volume = Math.max(0.1, this.savedMusicVolume || 1);
+      if (typeof this.savedMusicVolume === 'number' && !isNaN(this.savedMusicVolume)) {
+        a.volume = Math.max(0, Math.min(1, this.savedMusicVolume));
+      }
       if (this.wasPlayingBeforeVoice && !skipResume && a.paused) {
         a.play().catch(() => {});
       }

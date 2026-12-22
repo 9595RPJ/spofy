@@ -476,8 +476,12 @@
         }
       }
 
-      // 10. Optional secure remote AI client for complex open-ended requests (if configured)
-      if (!isOffline && window.bulbyAIClient) {
+      // 10. Optional secure remote AI client ONLY when explicitly permitted by user privacy settings
+      const allowExternalAI = Boolean(
+        window.userPrefs && window.userPrefs.prefs && window.userPrefs.prefs.allowExternalAI === true &&
+        window.bulbyMemory && window.bulbyMemory.getPrefs && window.bulbyMemory.getPrefs().allowExternalAI === true
+      );
+      if (!isOffline && allowExternalAI && window.bulbyAIClient) {
         const aiRes = await window.bulbyAIClient.ask(text, this.app.tracks.slice(0, 20), this.context);
         if (aiRes && aiRes.handled) {
           return aiRes;

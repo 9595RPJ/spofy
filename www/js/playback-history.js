@@ -37,8 +37,16 @@
       return url;
     }
 
+    isHistoryEnabled() {
+      if (window.userPrefs && window.userPrefs.prefs && window.userPrefs.prefs.savePlaybackHistory === false) {
+        return false;
+      }
+      return true;
+    }
+
     // Call ONLY when audio genuinely starts playing (not on initial preload)
     recordPlayStart(track, currentPosition = 0) {
+      if (!this.isHistoryEnabled()) return;
       if (!track || !track.id) return;
 
       const now = Date.now();
@@ -76,6 +84,7 @@
 
     // Throttled playback position updates (every 3 seconds)
     updatePosition(trackId, currentTime, duration) {
+      if (!this.isHistoryEnabled()) return;
       if (!trackId || isNaN(currentTime)) return;
       const now = Date.now();
       if (now - this._lastSaveAt < 3000) return;
@@ -145,7 +154,9 @@
 
     clearAll() {
       this.entries = [];
-      this.save();
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (_) {}
     }
   }
 

@@ -6,8 +6,10 @@
 (function () {
   'use strict';
 
-  const APP_WEB_VERSION = '6.0.0-ota';
+  const APP_WEB_VERSION = '7.1.3-ota-piloto.1';
+  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v13';
   const APK_BASE_VERSION = '1.0 (Capacitor 6)';
+  const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 
   function svgUri(svg) {
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
@@ -48,6 +50,21 @@
       if (stage && window.BulbyAvatarController) {
         this.bulby = new window.BulbyAvatarController(stage, 'bp');
         this.bulby.setVisible(false);
+        // Support 5 consecutive taps on Bulby in Settings (≤ 3s) to open Admin Auth modal
+        let settingsTapTs = [];
+        stage.addEventListener('click', (e) => {
+          const now = Date.now();
+          settingsTapTs = settingsTapTs.filter((ts) => now - ts <= 3000);
+          settingsTapTs.push(now);
+          if (settingsTapTs.length >= 5) {
+            e.preventDefault();
+            e.stopPropagation();
+            settingsTapTs = [];
+            if (this.app && this.app.adminController) {
+              this.app.adminController.openAuthOrPanel();
+            }
+          }
+        });
       }
 
       this.bindEvents();
@@ -387,7 +404,12 @@
         body.querySelector('#pr-priv').addEventListener('change', (e) => bm && bm.savePrefs({ privateMode: e.target.checked }));
         body.querySelector('#pr-ph').addEventListener('change', (e) => window.userPrefs.save({ savePlaybackHistory: e.target.checked }));
         body.querySelector('#pr-sh').addEventListener('change', (e) => window.userPrefs.save({ saveSearchHistory: e.target.checked }));
-        body.querySelector('#pr-ai').addEventListener('change', (e) => window.userPrefs.save({ allowExternalAI: e.target.checked }));
+        body.querySelector('#pr-ai').addEventListener('change', (e) => {
+          const allowed = Boolean(e.target.checked);
+          window.userPrefs.save({ allowExternalAI: allowed });
+          if (bm) bm.savePrefs({ allowExternalAI: allowed });
+          if (!allowed && window.bulbyAIClient) window.bulbyAIClient.cancelPending();
+        });
 
         body.querySelector('#pr-clr-mem').addEventListener('click', () => {
           if (window.confirm('¿Borrar la memoria musical de Bulby?')) { bm.clearAllMemory(); this.app.showToast('Memoria borrada'); }
@@ -396,7 +418,12 @@
           if (window.confirm('¿Borrar las conversaciones guardadas?')) { bm.clearAllConversations(); this.app.showToast('Conversaciones borradas'); }
         });
         body.querySelector('#pr-clr-ph').addEventListener('click', () => {
-          if (window.confirm('¿Borrar el historial de reproducción?')) { localStorage.removeItem('spofy_playback_history_v1'); this.app.showToast('Historial borrado'); }
+          if (window.confirm('¿Borrar el historial de reproducción?')) {
+            if (window.playbackHistory) window.playbackHistory.clearAll();
+            else localStorage.removeItem('spofy_playback_history_v1');
+            if (this.app.homeController) this.app.homeController.render();
+            this.app.showToast('Historial borrado');
+          }
         });
         body.querySelector('#pr-clr-sh').addEventListener('click', () => {
           if (window.confirm('¿Borrar el historial de búsquedas?')) { window.searchHistory.clear(); this.app.showToast('Búsquedas borradas'); }
@@ -435,34 +462,165 @@
       }
     }
 
+    async queryActiveServiceWorkerInfo() {
+      if (!('serviceWorker' in navigator)) return { supported: false, cacheName: 'Sin SW', scope: '' };
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const active = (reg && reg.active) || navigator.serviceWorker.controller;
+        if (!active) return { supported: true, cacheName: 'Sin activar aún', scope: reg ? reg.scope : '' };
+        return await new Promise((resolve) => {
+          const ch = new MessageChannel();
+          const timer = setTimeout(() => resolve({ supported: true, cacheName: 'SW activo (sin respuesta de versión)', scope: reg ? reg.scope : '' }), 1200);
+          ch.port1.onmessage = (ev) => {
+            clearTimeout(timer);
+            const d = ev.data || {};
+            resolve({ supported: true, cacheName: d.cacheName || 'Desconocida', scope: d.scope || (reg ? reg.scope : '') });
+          };
+          active.postMessage({ type: 'GET_SW_VERSION' }, [ch.port2]);
+        });
+      } catch (_) {
+        return { supported: true, cacheName: 'No disponible', scope: '' };
+      }
+    }
+
     openVersionAndOTA() {
-      this.openSubpanel('Versión de Spofy', 'Actualizaciones web OTA y versión APK', (body) => {
+      this.openSubpanel('Versión de Spofy', 'Actualizaciones web OTA y verificación de origen', async (body) => {
+        const swInfo = await this.queryActiveServiceWorkerInfo();
+        const pendingFlag = sessionStorage.getItem('spofy_ota_pending_apply');
+        const verifiedNotice = pendingFlag
+          ? (swInfo.cacheName === EXPECTED_SW_CACHE
+            ? `<div style="margin-top:8px; font-size:12px; color:#C5F542; font-weight:800;">Actualización verificada activa: ${this.esc(APP_WEB_VERSION)} (${this.esc(swInfo.cacheName)}).</div>`
+            : `<div style="margin-top:8px; font-size:12px; color:#FFD43B; font-weight:800;">La caché activa reporta ${this.esc(swInfo.cacheName)} (esperada: ${this.esc(EXPECTED_SW_CACHE)}). Si persiste, repite la comprobación con red estable.</div>`)
+          : '';
+        if (pendingFlag) sessionStorage.removeItem('spofy_ota_pending_apply');
+
         body.innerHTML = `
           <div class="diag-card">
             <div class="diag-row"><span>Versión APK base</span><b>${APK_BASE_VERSION}</b></div>
             <div class="diag-row"><span>Versión web (OTA)</span><b style="color:#C5F542;">${APP_WEB_VERSION}</b></div>
-            <div class="diag-row"><span>Estado</span><span class="diag-badge ok">${navigator.onLine === false ? 'Sin conexión' : 'Al día'}</span></div>
+            <div class="diag-row"><span>Caché SW activa</span><b id="ota-sw-cache">${this.esc(swInfo.cacheName)}</b></div>
+            <div class="diag-row"><span>Origen WebView</span><b style="font-size:11px;">${this.esc(window.location.origin)}</b></div>
+            <div class="diag-row"><span>Alcance SW</span><b style="font-size:11px;">${this.esc(swInfo.scope || window.location.pathname)}</b></div>
+            <div class="diag-row"><span>Estado</span><span id="ota-status-badge" class="diag-badge ${navigator.onLine === false ? 'gray' : 'ok'}">${navigator.onLine === false ? 'Sin conexión' : 'Verificado'}</span></div>
+            ${verifiedNotice}
           </div>
+          <div id="ota-action-box" style="margin-bottom:10px;"></div>
           <button type="button" class="fav-play-btn" id="ota-check-btn" style="width:100%; margin-bottom:10px;">Buscar y aplicar actualización OTA</button>
           <p style="font-size:12px; color:#9ED1BC; line-height:1.4;">
             Las actualizaciones OTA conservan tus canciones descargadas, favoritos, playlists e historial. Solo los cambios nativos de Android requieren instalar un nuevo APK.
           </p>
         `;
-        body.querySelector('#ota-check-btn').addEventListener('click', async () => {
-          if (this.app.isPlaying && !window.confirm('Hay música reproduciéndose. ¿Aplicar actualización y recargar Spofy ahora?')) return;
-          this.app.showToast('Verificando nueva versión OTA...');
+
+        const actionBox = body.querySelector('#ota-action-box');
+        const statusBadge = body.querySelector('#ota-status-badge');
+        const checkBtn = body.querySelector('#ota-check-btn');
+
+        const activateWaitingWorker = (worker) => {
+          if (this.app.isPlaying) {
+            actionBox.innerHTML = `
+              <div class="diag-card" style="border-color:rgba(197,245,66,0.5);">
+                <div style="font-size:12.5px; color:#FFFBEF; font-weight:800; margin-bottom:8px;">Hay una nueva versión OTA lista y tienes música reproduciéndose.</div>
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="fav-play-btn" id="ota-apply-now" style="flex:1; height:38px; font-size:12px;">Aplicar ahora</button>
+                  <button type="button" class="pill" id="ota-postpone" style="flex:1; height:38px; font-size:12px;">Posponer</button>
+                </div>
+              </div>
+            `;
+            actionBox.querySelector('#ota-postpone').addEventListener('click', () => {
+              actionBox.innerHTML = '';
+              statusBadge.textContent = 'Pospuesta (lista)';
+              statusBadge.className = 'diag-badge warn';
+              this.app.showToast('Actualización pospuesta. Tu reproducción continúa sin interrupciones.');
+            });
+            actionBox.querySelector('#ota-apply-now').addEventListener('click', () => {
+              actionBox.innerHTML = '';
+              commitReloadWithWorker(worker);
+            });
+            return;
+          }
+          commitReloadWithWorker(worker);
+        };
+
+        const commitReloadWithWorker = (worker) => {
+          sessionStorage.setItem('spofy_ota_pending_apply', '1');
+          let reloaded = false;
+          const finishReload = () => {
+            if (reloaded) return;
+            reloaded = true;
+            window.location.reload();
+          };
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('controllerchange', finishReload, { once: true });
+          }
+          if (worker) {
+            worker.postMessage({ type: 'SKIP_WAITING' });
+          }
+          // Safety fallback only after worker had time to activate (never blind 400ms!)
+          setTimeout(finishReload, 2500);
+        };
+
+        checkBtn.addEventListener('click', async () => {
+          if (navigator.onLine === false) {
+            this.app.showToast('Sin conexión. Se mantiene tu versión actual sin cambios.');
+            return;
+          }
+          checkBtn.disabled = true;
+          checkBtn.textContent = 'Verificando nueva versión OTA...';
+          statusBadge.textContent = 'Buscando...';
+          statusBadge.className = 'diag-badge warn';
           try {
-            if ('serviceWorker' in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              await Promise.all(regs.map((r) => r.update()));
+            if (!('serviceWorker' in navigator)) {
+              throw new Error('Este entorno no soporta Service Worker para OTA.');
             }
-            // Clear ONLY Spofy-owned caches (never touch IndexedDB or localStorage!)
-            if ('caches' in window) {
-              const keys = await caches.keys();
-              await Promise.all(keys.filter((k) => k.startsWith('spofy-')).map((k) => caches.delete(k)));
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (!reg) {
+              throw new Error('Service Worker no registrado en este origen.');
             }
-          } catch (_) {}
-          setTimeout(() => window.location.reload(), 400);
+
+            const waitForInstalling = (inst) => new Promise((resolve) => {
+              if (!inst) return resolve(null);
+              const onChange = () => {
+                if (inst.state === 'installed') resolve(inst);
+                else if (inst.state === 'redundant') resolve(null);
+              };
+              inst.addEventListener('statechange', onChange);
+              setTimeout(() => resolve(inst.state === 'installed' ? inst : null), 12000);
+            });
+
+            let waitingWorker = reg.waiting || null;
+            if (!waitingWorker) {
+              let foundWorker = null;
+              const onFound = () => { foundWorker = reg.installing; };
+              reg.addEventListener('updatefound', onFound, { once: true });
+              await reg.update();
+              const inst = reg.installing || foundWorker;
+              if (inst) {
+                waitingWorker = await waitForInstalling(inst);
+              } else if (reg.waiting) {
+                waitingWorker = reg.waiting;
+              }
+            }
+
+            if (waitingWorker) {
+              statusBadge.textContent = 'Nueva versión lista';
+              statusBadge.className = 'diag-badge ok';
+              activateWaitingWorker(waitingWorker);
+            } else {
+              const refreshed = await this.queryActiveServiceWorkerInfo();
+              const cacheEl = body.querySelector('#ota-sw-cache');
+              if (cacheEl) cacheEl.textContent = refreshed.cacheName;
+              statusBadge.textContent = 'Al día';
+              statusBadge.className = 'diag-badge ok';
+              this.app.showToast(`Ya tienes la versión más reciente (${APP_WEB_VERSION}).`);
+            }
+          } catch (err) {
+            statusBadge.textContent = 'Sin cambios';
+            statusBadge.className = 'diag-badge warn';
+            this.app.showToast((err && err.message) || 'No se pudo verificar la actualización ahora. Tu versión actual sigue intacta.');
+          } finally {
+            checkBtn.disabled = false;
+            checkBtn.textContent = 'Buscar y aplicar actualización OTA';
+          }
         });
       });
     }
@@ -485,9 +643,10 @@
           if (window.coverManager) window.coverManager.clearMemoryBlobs();
           if ('caches' in window) {
             const keys = await caches.keys();
-            await Promise.all(keys.filter((k) => k.startsWith('spofy-')).map((k) => caches.delete(k)));
+            // Strictly restrict cleanup to outdated UI shell caches (never delete audio/cover caches broadly)
+            await Promise.all(keys.filter((k) => UI_SHELL_CACHE_PATTERN.test(k) && k !== EXPECTED_SW_CACHE).map((k) => caches.delete(k)));
           }
-          this.app.showToast('Caché temporal limpiada (descargas intactas)');
+          this.app.showToast('Caché temporal limpiada (descargas y datos intactos)');
         });
       });
     }

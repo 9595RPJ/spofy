@@ -61,17 +61,26 @@
         checks.push({ id: 'supabase_storage', name: 'Supabase Storage', ...r });
       }
 
-      // 4 & 5. Google Drive & drive-bridge Edge Function
+      // 4 & 5. Google Drive & drive-bridge Edge Function (LIGHTWEIGHT health check — NEVER scans Drive!)
       if (!online) {
-        checks.push({ id: 'drive_bridge', name: 'Google Drive / drive-bridge', status: 'gray', detail: 'No comprobado (sin internet)', ms: 0 });
+        checks.push({ id: 'drive_bridge', name: 'Google Drive / drive-bridge', status: 'gray', detail: 'Desconectado (sin internet)', ms: 0 });
       } else {
         const r = await this.timedProbe(async () => {
           const bridgeUrl = cfg.driveBridgeUrl || 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge';
-          const res = await fetch(`${bridgeUrl}?action=list&folderId=${encodeURIComponent(cfg.driveFolderId || '')}`);
-          if (!res.ok) return { status: 'err', detail: `HTTP ${res.status}` };
-          const d = await res.json();
-          const count = Array.isArray(d.tracks) ? d.tracks.length : 0;
-          return { status: 'ok', detail: `Puente activo (${count} pistas indexadas)` };
+          const res = await fetch(`${bridgeUrl}?action=health`);
+          let d = {};
+          try { d = await res.json(); } catch (_) {}
+          if (res.status === 503 || d.status === 'unconfigured') {
+            return { status: 'gray', detail: 'Servicio no configurado en el servidor' };
+          }
+          if (res.status === 403 || res.status === 401) {
+            return { status: 'warn', detail: 'Sin permisos para consultar Drive' };
+          }
+          if (!res.ok || d.ok !== true) {
+            return { status: 'err', detail: d.detail || `Error temporal (HTTP ${res.status})` };
+          }
+          const lastSync = d.lastCompletedAt ? ` · Última sync: ${new Date(d.lastCompletedAt).toLocaleDateString()}` : '';
+          return { status: 'ok', detail: `Conectado (v${d.catalogVersion || 1}${lastSync})` };
         });
         checks.push({ id: 'drive_bridge', name: 'Google Drive / drive-bridge', ...r });
       }
@@ -132,13 +141,18 @@
       }
       checks.push({ id: 'ota', name: 'Sistema OTA', status: swStatus, detail: swDetail, ms: 0 });
 
-      // 11. Bulby AI (zero paid LLM calls — reads local engine + remote config state)
+      // 11. Bulby AI (zero paid LLM calls — reflects real privacy & deployment status)
+      const aiAllowed = Boolean(window.bulbyMemory && window.bulbyMemory.getPrefs && window.bulbyMemory.getPrefs().allowExternalAI);
       const aiRemote = window.bulbyAIClient ? window.bulbyAIClient.remoteStatus : 'unconfigured';
       checks.push({
         id: 'bulby_ai',
         name: 'Bulby AI',
-        status: aiRemote === 'ready' ? 'ok' : 'gray',
-        detail: aiRemote === 'ready' ? 'Motor local + IA remota operativos' : 'Motor local activo · IA remota sin clave configurada',
+        status: !aiAllowed ? 'gray' : aiRemote === 'ready' ? 'ok' : 'gray',
+        detail: !aiAllowed
+          ? 'IA externa desactivada por privacidad · Motor local activo'
+          : aiRemote === 'ready'
+            ? 'Motor local + IA remota operativos'
+            : 'Motor local activo · Servicio remoto no desplegado',
         ms: 0
       });
 

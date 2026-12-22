@@ -48,15 +48,19 @@
     return trimmed;
   }
 
+  function makeCacheKey(track, raw) {
+    if (!track) return '';
+    return `${track.id || ''}::v${track.coverVersion || 1}::${raw || track.driveId || ''}`;
+  }
+
   async function resolveTrackCover(track) {
     if (!track) return PLACEHOLDER_SVG;
 
-    const cacheKey = track.id || track.coverUrl || '';
+    const raw = normalizeCoverUrl(track.coverUrl);
+    const cacheKey = makeCacheKey(track, raw);
     if (cacheKey && resolvedCache.has(cacheKey)) {
       return resolvedCache.get(cacheKey);
     }
-
-    const raw = normalizeCoverUrl(track.coverUrl);
 
     // If driveId is known and coverUrl was missing/broken, build canonical drive-bridge cover URL
     if (!raw && track.driveId) {
@@ -91,11 +95,11 @@
   // Synchronous best-effort URL for initial render (before async idb:// resolution completes)
   function getImmediateCoverUrl(track) {
     if (!track) return PLACEHOLDER_SVG;
-    const cacheKey = track.id || track.coverUrl || '';
+    const raw = normalizeCoverUrl(track.coverUrl);
+    const cacheKey = makeCacheKey(track, raw);
     if (cacheKey && resolvedCache.has(cacheKey)) {
       return resolvedCache.get(cacheKey);
     }
-    const raw = normalizeCoverUrl(track.coverUrl);
     if (!raw) {
       if (track.driveId) {
         return `${VALID_BRIDGE_PREFIX}?action=cover&id=${encodeURIComponent(track.driveId)}`;
@@ -145,12 +149,21 @@
     resolvedCache.clear();
   }
 
+  function invalidateTrackCover(trackId) {
+    if (!trackId) return;
+    const prefix = `${trackId}::`;
+    for (const k of Array.from(resolvedCache.keys())) {
+      if (k.startsWith(prefix)) resolvedCache.delete(k);
+    }
+  }
+
   window.coverManager = {
     PLACEHOLDER_SVG,
     normalizeCoverUrl,
     resolveTrackCover,
     getImmediateCoverUrl,
     bindImageFallback,
+    invalidateTrackCover,
     clearMemoryBlobs
   };
 

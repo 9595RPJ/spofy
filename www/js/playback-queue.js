@@ -31,24 +31,76 @@
     }
 
     savePrefs() {
+      const key = (window.spofyPilotMode && window.spofyPilotMode.isActive) ? 'spofy_pilot_prefs_v1' : PREFS_STORAGE_KEY;
       try {
         localStorage.setItem(
-          PREFS_STORAGE_KEY,
+          key,
           JSON.stringify({ shuffle: this.shuffle, repeatMode: this.repeatMode })
         );
       } catch (_) {}
     }
 
     saveQueueState() {
+      const current = this.getCurrentTrack();
+      const allIds = this.activeQueue.map((t) => t.id);
+      if (window.spofyPilotMode && window.spofyPilotMode.isActive) {
+        try {
+          localStorage.setItem('spofy_pilot_queue_v1', JSON.stringify({
+            contextLabel: this.contextLabel,
+            currentTrackId: current ? current.id : null,
+            currentIndex: this.currentIndex,
+            trackIds: allIds
+          }));
+        } catch (_) {}
+        return;
+      }
+      const fullPayload = {
+        contextLabel: this.contextLabel,
+        currentTrackId: current ? current.id : null,
+        currentIndex: this.currentIndex,
+        shuffle: this.shuffle,
+        repeatMode: this.repeatMode,
+        trackIds: allIds
+      };
+      // Persist FULL queue order (7,000–20,000+ IDs, including shuffle order) in IndexedDB!
+      if (window.storageEngine && window.storageEngine.db && typeof window.storageEngine.saveQueueToIndexedDB === 'function') {
+        window.storageEngine.saveQueueToIndexedDB(fullPayload).catch(() => {});
+      }
+      // Keep only a lightweight pointer + small centered window in localStorage (zero QuotaExceededError!)
       try {
-        const current = this.getCurrentTrack();
-        const payload = {
+        const WINDOW_SIZE = 200;
+        const half = Math.floor(WINDOW_SIZE / 2);
+        const start = Math.max(0, Math.min(this.currentIndex - half, Math.max(0, allIds.length - WINDOW_SIZE)));
+        const lightPayload = {
           contextLabel: this.contextLabel,
           currentTrackId: current ? current.id : null,
-          trackIds: this.activeQueue.map((t) => t.id).slice(0, 100)
+          currentIndex: this.currentIndex,
+          trackIds: allIds.slice(start, start + WINDOW_SIZE)
         };
-        localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(payload));
+        localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(lightPayload));
       } catch (_) {}
+    }
+
+    async restoreQueueStateAsync(catalogTracks) {
+      if (!Array.isArray(catalogTracks) || !catalogTracks.length) return false;
+      try {
+        if (window.storageEngine && window.storageEngine.db && typeof window.storageEngine.loadQueueFromIndexedDB === 'function') {
+          const idbSaved = await window.storageEngine.loadQueueFromIndexedDB();
+          if (idbSaved && Array.isArray(idbSaved.trackIds) && idbSaved.trackIds.length) {
+            const byId = new Map(catalogTracks.map((t) => [t.id, t]));
+            const restored = idbSaved.trackIds.map((id) => byId.get(id)).filter(Boolean);
+            if (restored.length) {
+              this.originalQueue = [...restored];
+              this.activeQueue = [...restored];
+              this.contextLabel = idbSaved.contextLabel || 'Sigue escuchando';
+              const idx = idbSaved.currentTrackId ? restored.findIndex((t) => t.id === idbSaved.currentTrackId) : 0;
+              this.currentIndex = idx >= 0 ? idx : 0;
+              return true;
+            }
+          }
+        }
+      } catch (_) {}
+      return this.restoreQueueState(catalogTracks);
     }
 
     restoreQueueState(catalogTracks) {

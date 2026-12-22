@@ -1,9 +1,10 @@
 // Spofy OTA (Over-The-Air) Auto-Update & Offline Cache Service Worker
-// Strategy: Pre-cache core app shell + Phase 1 Welcome + Phase 2 Home assets on install,
-// and use Network-First so updates pushed to GitHub appear immediately when online
-// while remaining 100% functional offline. Never touches IndexedDB user data.
+// Strategy: Pre-cache core app shell assets on install (preserving the previous valid cache intact
+// if any fetch fails), restrict cache cleanup strictly to UI shell caches (NEVER touching audio,
+// covers, or IndexedDB), and support verified user-controlled activation (`SKIP_WAITING` + `GET_SW_VERSION`).
 
-const CACHE_NAME = 'spofy-ota-cache-v8';
+const CACHE_NAME = 'spofy-ui-shell-v13';
+const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -48,6 +49,7 @@ const PRECACHE_URLS = [
   './js/activity-log.js',
   './js/diagnostics.js',
   './js/settings.js',
+  './js/pilot-mode.js',
   './js/admin.js',
   './js/app.js',
   './assets/app-icon.png',
@@ -59,17 +61,34 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener('install', (event) => {
+  // Only complete install if EVERY precache asset downloads cleanly;
+  // on any network error, the previous UI shell cache remains 100% intact.
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
   );
 });
 
+self.addEventListener('message', (event) => {
+  const msg = event && event.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (msg.type === 'GET_SW_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ cacheName: CACHE_NAME, scope: self.registration ? self.registration.scope : '' });
+  }
+});
+
 self.addEventListener('activate', (event) => {
+  // Strictly delete ONLY outdated Spofy UI shell caches (NEVER broad `spofy-` prefix!)
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('spofy-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => UI_SHELL_CACHE_PATTERN.test(k) && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });

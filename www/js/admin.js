@@ -53,12 +53,20 @@
 
       if (window.adminAuth) {
         window.adminAuth.onLockCallback = (reason) => {
+          if (window.spofyPilotMode && window.spofyPilotMode.isActive) {
+            window.spofyPilotMode.exitPilotView(true);
+          }
           this.close(false);
           if (reason) this.app.showToast(reason);
         };
       }
 
       this.bindEvents();
+    }
+
+    // Alias used by Settings 5-tap trigger on Bulby
+    openAuthOrPanel() {
+      return this.requestAdminAccess();
     }
 
     // Triggered by 5 taps within 3s on Bulby in Home -> ALWAYS opens NIP login modal first!
@@ -111,6 +119,9 @@
       if (screen) screen.classList.remove('open');
       document.body.classList.remove('admin-open');
       if (signOutToo && window.adminAuth) {
+        if (window.spofyPilotMode && window.spofyPilotMode.isActive) {
+          window.spofyPilotMode.exitPilotView(true);
+        }
         window.adminAuth.signOut('Saliste del modo editor');
         this.app.switchScreen('screen-home');
       }
@@ -186,34 +197,51 @@
             `;
             window.coverManager.bindImageFallback(row.querySelector('img'), cover);
 
-            row.querySelector('.btn-edit-t').addEventListener('click', () => {
+            row.querySelector('.btn-edit-t').addEventListener('click', async () => {
               const newTitle = window.prompt('Título:', t.title);
               if (newTitle === null) return;
               const newArtist = window.prompt('Artista:', t.artist);
               if (newArtist === null) return;
               const newAlbum = window.prompt('Álbum:', t.album || '');
-              if (newTitle.trim()) t.title = newTitle.trim();
-              if (newArtist.trim()) t.artist = newArtist.trim();
-              if (newAlbum !== null) t.album = newAlbum.trim();
-              this.app.saveLocalState();
-              window.storageEngine.syncTrackToSupabase(t);
-              if (window.activityLog) window.activityLog.record('metadata_edit', 'ok', `Metadatos editados: ${t.title}`);
-              renderList();
-              this.app.renderAll();
-              this.app.showToast('Metadatos actualizados');
+              if (newAlbum === null) return;
+              const patch = {
+                title: newTitle.trim() || t.title,
+                artist: newArtist.trim() || t.artist,
+                album: newAlbum.trim()
+              };
+              try {
+                await window.storageEngine.updateTrackOnServer(t.id, patch);
+                t.title = patch.title;
+                t.artist = patch.artist;
+                t.album = patch.album;
+                this.app.saveLocalState();
+                if (window.activityLog) window.activityLog.record('metadata_edit', 'ok', `Metadatos editados: ${t.title}`);
+                renderList();
+                this.app.renderAll();
+                this.app.showToast('Cambios guardados.');
+              } catch (err) {
+                if (window.activityLog) window.activityLog.record('metadata_edit', 'err', err.message);
+                this.app.showToast(err.message || 'No se pudieron guardar los cambios.');
+              }
             });
 
-            row.querySelector('.btn-trash-t').addEventListener('click', () => {
+            row.querySelector('.btn-trash-t').addEventListener('click', async () => {
               if (!window.confirm(`¿Mover "${t.title}" a la papelera del catálogo? (Reversible, no borra el archivo original de Drive)`)) return;
-              this.trash.unshift({ ...t, deletedAt: new Date().toISOString() });
-              this.saveTrash();
-              this.app.tracks = this.app.tracks.filter((x) => x.id !== t.id);
-              this.app.saveLocalState();
-              if (window.activityLog) window.activityLog.record('catalog_trash', 'warn', `Movida a papelera: ${t.title}`);
-              this.refreshStats();
-              renderList();
-              this.app.renderAll();
-              this.app.showToast('Movida a papelera (reversible)');
+              try {
+                await window.storageEngine.trashTrackOnServer(t.id);
+                this.trash.unshift({ ...t, deletedAt: new Date().toISOString() });
+                this.saveTrash();
+                this.app.tracks = this.app.tracks.filter((x) => x.id !== t.id);
+                this.app.saveLocalState();
+                if (window.activityLog) window.activityLog.record('catalog_trash', 'warn', `Movida a papelera: ${t.title}`);
+                this.refreshStats();
+                renderList();
+                this.app.renderAll();
+                this.app.showToast('Canción eliminada (enviada a la papelera).');
+              } catch (err) {
+                if (window.activityLog) window.activityLog.record('catalog_trash', 'err', err.message);
+                this.app.showToast(err.message || 'No se pudieron guardar los cambios.');
+              }
             });
 
             wrap.appendChild(row);
@@ -277,41 +305,326 @@
       });
     }
 
-    // ==================== SMART SYNC PANEL ====================
+    // ==================== SMART SYNC & RESUMABLE 7,000+ BATCH IMPORT PANEL ====================
     openSyncPanel() {
-      this.openSubpanel('Sincronización inteligente', 'Google Drive → Catálogo Supabase', (body) => {
+      this.openSubpanel('Sincronización e importación', 'Google Drive → Catálogo Supabase', async (body) => {
         body.innerHTML = `
           <div class="diag-card">
             <div class="diag-row"><span>Canciones actuales</span><b>${this.app.tracks.length}</b></div>
             <div class="diag-row"><span>Estado de red</span><span class="diag-badge ${navigator.onLine === false ? 'gray' : 'ok'}">${navigator.onLine === false ? 'Sin conexión' : 'Listo'}</span></div>
+            <div class="diag-row"><span>Estado de importación</span><span id="adm-imp-status" class="diag-badge gray">Sin trabajo activo</span></div>
           </div>
-          <button type="button" class="fav-play-btn" id="adm-sync-inc" style="width:100%; margin-bottom:10px;">Sincronización incremental ahora</button>
+          <div id="adm-imp-preview-box" style="margin-bottom:10px;"></div>
+          <button type="button" class="pill" id="adm-btn-preview" style="width:100%; padding:10px; margin-bottom:8px; text-align:center;">Vista previa de solo lectura (contar archivos)</button>
+          <button type="button" class="fav-play-btn" id="adm-btn-batch-import" style="width:100%; margin-bottom:8px;">Iniciar / Reanudar importación en lotes</button>
+          <button type="button" class="pill" id="adm-btn-batch-pause" style="width:100%; padding:9px; margin-bottom:8px; text-align:center; display:none;">Pausar importación</button>
+          <button type="button" class="pill" id="adm-btn-retry-failed" style="width:100%; padding:9px; margin-bottom:10px; text-align:center; color:#FF9082; border-color:rgba(255,107,122,0.5); display:none;">Reintentar solo archivos fallidos</button>
+          <button type="button" class="pill" id="adm-sync-inc" style="width:100%; padding:10px; margin-bottom:10px; text-align:center; color:#C5F542; border-color:rgba(197,245,66,0.45);">Sincronización incremental rápida</button>
           <p style="font-size:12px; color:#9ED1BC; line-height:1.4;">
-            Detecta archivos nuevos en tu carpeta de Google Drive y los publica en el catálogo central de Supabase sin borrar favoritos, playlists ni descargas locales.
+            Para bibliotecas grandes (7,000+ canciones), usa la importación en lotes reanudable. Conserva favoritos, playlists, descargas locales, pistas solo locales y portadas manuales.
           </p>
         `;
-        body.querySelector('#adm-sync-inc').addEventListener('click', async (e) => {
-          const btn = e.currentTarget;
-          btn.disabled = true;
-          btn.textContent = 'Sincronizando...';
+
+        const statusEl = body.querySelector('#adm-imp-status');
+        const previewBox = body.querySelector('#adm-imp-preview-box');
+        const btnBatch = body.querySelector('#adm-btn-batch-import');
+        const btnPause = body.querySelector('#adm-btn-batch-pause');
+        const btnRetryFailed = body.querySelector('#adm-btn-retry-failed');
+        const btnQuickSync = body.querySelector('#adm-sync-inc');
+        let activeJobId = null;
+        let activeStepSeq = 0;
+        let activeScope = 'main';
+        let confirmedPilotManifest = null;
+        let pauseRequested = false;
+
+        const mergeRemotePreservingLocal = async (remoteTracks, newVersion = null) => {
+          const userLiked = new Set(JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]'));
+          const offlineMap = window.storageEngine.getOfflineMap();
+          const byId = new Map();
+          remoteTracks.forEach((rt) => {
+            byId.set(rt.id, { ...rt, liked: userLiked.has(rt.id), blobId: offlineMap[rt.id] || rt.blobId });
+          });
+          this.app.tracks.forEach((lt) => {
+            if (!byId.has(lt.id) && lt.audioUrl && lt.audioUrl.startsWith('idb://')) {
+              byId.set(lt.id, { ...lt, liked: userLiked.has(lt.id) });
+            }
+          });
+          this.app.tracks = Array.from(byId.values());
+          await window.storageEngine.saveCatalogAtomic(this.app.tracks, newVersion);
+          await this.app.renderAll();
+          this.refreshStats();
+        };
+
+        const restoreJobStateFromServer = async () => {
           try {
-            const driveTracks = await window.storageEngine.fetchTracksFromGoogleDriveBridge();
-            const existingIds = new Set(this.app.tracks.map((t) => t.id));
-            let added = 0;
-            driveTracks.forEach((dt) => {
-              if (!existingIds.has(dt.id)) { this.app.tracks.unshift(dt); added++; }
-            });
-            this.app.saveLocalState();
-            await this.app.renderAll();
-            this.refreshStats();
-            if (window.activityLog) window.activityLog.record('sync', 'ok', `Sincronización completada: ${driveTracks.length} en Drive (${added} nuevas)`, 'drive-bridge');
-            this.app.showToast(`Sincronizado: ${added} canciones nuevas`);
+            const st = await window.storageEngine.getDriveImportStatus();
+            if (st && st.scope) activeScope = st.scope;
+            const j = st && st.job;
+            if (!j) return null;
+            const totalErrs = Number(j.total_error_count || j.error_count || 0);
+            const hasFailedIds = Array.isArray(j.failed_file_ids) && j.failed_file_ids.length > 0;
+            if (['running', 'paused', 'publish_failed'].includes(j.status)) {
+              activeJobId = j.id;
+              activeStepSeq = Number(j.step_seq || 0);
+              statusEl.textContent = `${j.status} (paso ${activeStepSeq} · ${j.processed_count || 0}/${j.total_discovered || '?'} · errores: ${totalErrs})`;
+              statusEl.className = 'diag-badge warn';
+              btnRetryFailed.style.display = 'none';
+            } else if (j.status === 'completed_with_errors' && hasFailedIds) {
+              activeJobId = j.id;
+              activeStepSeq = Number(j.step_seq || 0);
+              statusEl.textContent = `Parcial: ${j.upserted_count || 0} publicadas · ${totalErrs} con error`;
+              statusEl.className = 'diag-badge err';
+              btnRetryFailed.style.display = 'block';
+            } else if (j.status === 'pilot_mismatch') {
+              activeJobId = null;
+              activeStepSeq = 0;
+              confirmedPilotManifest = null;
+              statusEl.textContent = 'Piloto detenido por discrepancia (repetir vista previa)';
+              statusEl.className = 'diag-badge err';
+            }
+            return j;
+          } catch (_) {
+            return null;
+          }
+        };
+
+        await restoreJobStateFromServer();
+
+        // Mount isolated "Piloto de 100 canciones" entry ONLY when server enables & authorizes this admin
+        if (window.spofyPilotMode && typeof window.spofyPilotMode.mountEntryInSyncPanel === 'function') {
+          window.spofyPilotMode.mountEntryInSyncPanel(body, this);
+        }
+
+        body.querySelector('#adm-btn-preview').addEventListener('click', async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          b.textContent = 'Analizando carpeta (solo lectura)...';
+          confirmedPilotManifest = null;
+          try {
+            const res = await window.storageEngine.previewDriveImport();
+            const p = res.preview || {};
+            activeScope = p.scope || 'main';
+            const isPilot = activeScope === 'pilot';
+            const uniqueIds = Array.isArray(p.eligibleIds) ? Array.from(new Set(p.eligibleIds)) : [];
+            const pilotReady = isPilot && uniqueIds.length === 100 && Number(p.errorCount || 0) === 0;
+
+            previewBox.innerHTML = `
+              <div class="diag-card">
+                <div class="diag-row"><span>Alcance autorizado</span><b>${isPilot ? 'Piloto aislado' : 'Biblioteca principal'}</b></div>
+                <div class="diag-row"><span>Elegibles en Drive</span><b>${p.eligible || 0}</b></div>
+                <div class="diag-row"><span>Nuevas por importar</span><b style="color:#C5F542;">${p.newCount || 0}</b></div>
+                <div class="diag-row"><span>Ya registradas (sin cambios)</span><b>${p.existingCount || 0}</b></div>
+                <div class="diag-row"><span>Modificadas</span><b>${p.modifiedCount || 0}</b></div>
+                <div class="diag-row"><span>En papelera (omitidas)</span><b>${p.skippedDeleted || 0}</b></div>
+                <div class="diag-row"><span>Errores de listado</span><b style="color:${p.errorCount ? '#FF9082' : '#9ED1BC'};">${p.errorCount || 0}</b></div>
+                ${isPilot ? (pilotReady
+                  ? `<label style="display:flex; gap:8px; align-items:center; margin-top:10px; font-size:12px; color:#C5F542; cursor:pointer;">
+                       <input type="checkbox" id="adm-pilot-confirm" />
+                       <span>Confirmo el manifiesto exacto de 100 IDs distintos para este piloto aislado.</span>
+                     </label>`
+                  : `<p style="margin-top:8px; font-size:12px; color:#FF9082;">Piloto bloqueado: se requieren exactamente 100 IDs distintos y 0 errores de listado (actual: ${uniqueIds.length} IDs, ${p.errorCount || 0} errores). Ajusta la carpeta piloto y repite la vista previa.</p>`
+                ) : ''}
+              </div>
+            `;
+
+            const chk = previewBox.querySelector('#adm-pilot-confirm');
+            if (chk) {
+              chk.addEventListener('change', () => {
+                confirmedPilotManifest = chk.checked ? uniqueIds : null;
+              });
+            }
+          } catch (err) {
+            this.app.showToast(err.message || 'No se pudo obtener la vista previa.');
+          } finally {
+            b.disabled = false;
+            b.textContent = 'Vista previa de solo lectura (contar archivos)';
+          }
+        });
+
+        btnPause.addEventListener('click', async () => {
+          pauseRequested = true;
+          btnPause.disabled = true;
+          if (!activeJobId) {
+            btnPause.disabled = false;
+            return;
+          }
+          try {
+            const pRes = await window.storageEngine.pauseDriveImport(activeJobId);
+            if (pRes && pRes.ok && pRes.job) {
+              activeStepSeq = Number(pRes.job.step_seq || activeStepSeq);
+              statusEl.textContent = `Pausada y confirmada (paso ${activeStepSeq})`;
+              statusEl.className = 'diag-badge warn';
+              this.app.showToast('Importación pausada de forma segura.');
+            }
+          } catch (err) {
+            pauseRequested = false;
+            statusEl.textContent = `Error al pausar: ${err.message}`;
+            statusEl.className = 'diag-badge err';
+            this.app.showToast(err.message || 'El servidor no confirmó la pausa.');
+          } finally {
+            btnPause.disabled = false;
+          }
+        });
+
+        const runStepLoop = async (mode = 'initial_import') => {
+          pauseRequested = false;
+          btnBatch.disabled = true;
+          if (btnQuickSync) btnQuickSync.disabled = true;
+          btnPause.style.display = 'block';
+          btnRetryFailed.style.display = 'none';
+          try {
+            if (!activeJobId) {
+              if (activeScope === 'pilot' && (!Array.isArray(confirmedPilotManifest) || confirmedPilotManifest.length !== 100)) {
+                throw new Error('Ejecuta la vista previa y confirma el manifiesto de 100 IDs distintos antes de iniciar el piloto.');
+              }
+              const started = await window.storageEngine.startDriveImport(mode, activeScope === 'pilot' ? confirmedPilotManifest : null);
+              activeJobId = started.job.id;
+              activeStepSeq = Number(started.job.step_seq || 0);
+            }
+
+            while (!pauseRequested) {
+              let step;
+              try {
+                step = await window.storageEngine.stepDriveImport(activeJobId, 40, activeStepSeq);
+              } catch (stepErr) {
+                // Re-sync stale step_seq on 409 without duplicating writes!
+                if (stepErr && stepErr.status === 409 && stepErr.data && typeof stepErr.data.currentStepSeq === 'number') {
+                  await restoreJobStateFromServer();
+
+        // Mount isolated "Piloto de 100 canciones" entry ONLY when server enables & authorizes this admin
+        if (window.spofyPilotMode && typeof window.spofyPilotMode.mountEntryInSyncPanel === 'function') {
+          window.spofyPilotMode.mountEntryInSyncPanel(body, this);
+        }
+                  step = await window.storageEngine.stepDriveImport(activeJobId, 40, activeStepSeq);
+                } else {
+                  throw stepErr;
+                }
+              }
+
+              const j = step.job || {};
+              activeStepSeq = Number(j.step_seq || activeStepSeq + 1);
+              const totalErrs = Number(j.total_error_count || j.error_count || 0);
+              statusEl.textContent = `Procesadas: ${j.processed_count || 0} · En staging: ${j.staged_count || 0} · Errores: ${totalErrs}`;
+
+              if (step.done) {
+                const isPilotRes = Boolean(step.isPilot || activeScope === 'pilot');
+                const confirmedTotal = isPilotRes ? Number(step.pilotConfirmedTotal ?? step.publishedCount ?? 0) : null;
+                const hasErrors = Boolean(
+                  step.hasErrors ||
+                  totalErrs > 0 ||
+                  step.finalStatus !== 'completed' ||
+                  (isPilotRes && confirmedTotal !== 100)
+                );
+                const validVersion = step.catalogVersion !== undefined && step.catalogVersion !== null;
+                const remoteTracks = await window.storageEngine.fetchTracksFromSupabase();
+                if (Array.isArray(remoteTracks)) await mergeRemotePreservingLocal(remoteTracks, validVersion ? step.catalogVersion : null);
+
+                if (hasErrors || !validVersion) {
+                  statusEl.textContent = isPilotRes
+                    ? `Parcial: ${confirmedTotal} de 100 confirmadas · ${totalErrs} con error`
+                    : `Parcial: ${step.publishedCount || 0} publicadas · ${totalErrs} con error`;
+                  statusEl.className = 'diag-badge err';
+                  if (Array.isArray(j.failed_file_ids) && j.failed_file_ids.length > 0) {
+                    btnRetryFailed.style.display = 'block';
+                  }
+                  this.app.showToast(`Importación parcial: ${totalErrs} archivos fallaron. Puedes reintentar solo los fallidos.`);
+                } else {
+                  activeJobId = null;
+                  activeStepSeq = 0;
+                  confirmedPilotManifest = null;
+                  if (isPilotRes) {
+                    const opCount = Number(step.publishedCount || 0);
+                    const opLabel = step.wasRetry
+                      ? `${opCount} ${opCount === 1 ? 'recuperada' : 'recuperadas'}`
+                      : `${opCount} ${opCount === 1 ? 'publicada' : 'publicadas'} en esta operación`;
+                    statusEl.textContent = `Piloto completo · ${confirmedTotal} de 100 · ${opLabel}`;
+                    this.app.showToast(`Piloto completo · ${confirmedTotal} de 100 (${opLabel}).`);
+                  } else {
+                    statusEl.textContent = `Completado (${step.publishedCount || 0} publicadas · v${step.catalogVersion} · 0 errores)`;
+                    this.app.showToast(`Sincronización completada sin errores (${step.publishedCount || 0} actualizadas).`);
+                  }
+                  statusEl.className = 'diag-badge ok';
+                }
+                break;
+              } else {
+                statusEl.className = 'diag-badge warn';
+              }
+            }
+          } catch (err) {
+            if (err && err.code === 'PILOT_MISMATCH') {
+              activeJobId = null;
+              activeStepSeq = 0;
+              confirmedPilotManifest = null;
+              statusEl.textContent = 'Piloto detenido por discrepancia (repite vista previa)';
+            } else {
+              statusEl.textContent = 'Detenida con error (reanudable)';
+            }
+            statusEl.className = 'diag-badge err';
+            this.app.showToast(err.message || 'Importación detenida (puedes reanudar sin perder progreso).');
+          } finally {
+            btnBatch.disabled = false;
+            if (btnQuickSync) btnQuickSync.disabled = false;
+            btnPause.style.display = 'none';
+          }
+        };
+
+        btnBatch.addEventListener('click', () => runStepLoop('initial_import'));
+        btnRetryFailed.addEventListener('click', async () => {
+          if (!activeJobId) return;
+          try {
+            const retried = await window.storageEngine.retryFailedDriveImport(activeJobId);
+            activeStepSeq = Number(retried.job.step_seq || 0);
+            await runStepLoop('initial_import');
+          } catch (err) {
+            this.app.showToast(err.message || 'No se pudo reintentar los archivos fallidos.');
+          }
+        });
+
+        btnQuickSync.addEventListener('click', async () => {
+          if (activeJobId) {
+            // Do NOT launch a second job when one is already active/paused — continue the existing job!
+            await runStepLoop('incremental_sync');
+            return;
+          }
+          btnQuickSync.disabled = true;
+          btnQuickSync.textContent = 'Sincronizando...';
+          try {
+            const syncRes = await window.storageEngine.triggerAdminDriveSync();
+            if (syncRes.done === false && syncRes.job) {
+              // Continue automatically in bounded batches until terminal state or confirmed pause!
+              activeJobId = syncRes.job.id;
+              activeStepSeq = Number(syncRes.job.step_seq || 0);
+              statusEl.textContent = `En curso (${syncRes.job.processed_count || 0}/${syncRes.job.total_discovered || '?'})...`;
+              statusEl.className = 'diag-badge warn';
+              await runStepLoop('incremental_sync');
+              return;
+            }
+            const summary = syncRes.summary || {};
+            const hasErrors = Boolean(syncRes.hasErrors || Number(summary.errors || 0) > 0 || syncRes.finalStatus !== 'completed');
+            const remoteTracks = await window.storageEngine.fetchTracksFromSupabase();
+            if (Array.isArray(remoteTracks)) await mergeRemotePreservingLocal(remoteTracks, syncRes.catalogVersion || null);
+            if (hasErrors) {
+              activeJobId = syncRes.job ? syncRes.job.id : null;
+              activeStepSeq = syncRes.job ? Number(syncRes.job.step_seq || 0) : 0;
+              statusEl.textContent = `Parcial: ${summary.upserted || 0} actualizadas · ${summary.errors || 0} errores`;
+              statusEl.className = 'diag-badge err';
+              if (syncRes.job && Array.isArray(syncRes.job.failed_file_ids) && syncRes.job.failed_file_ids.length > 0) {
+                btnRetryFailed.style.display = 'block';
+              }
+              this.app.showToast(`Sincronización parcial con ${summary.errors || 0} errores.`);
+            } else {
+              const msg = `Sincronizado sin errores: ${summary.upserted || 0} actualizadas (${summary.discovered || 0} en Drive)`;
+              statusEl.textContent = `Completado (v${syncRes.catalogVersion || '?'} · 0 errores)`;
+              statusEl.className = 'diag-badge ok';
+              if (window.activityLog) window.activityLog.record('sync', 'ok', msg, 'drive-bridge');
+              this.app.showToast(msg);
+            }
           } catch (err) {
             if (window.activityLog) window.activityLog.record('sync', 'err', err.message, 'drive-bridge');
-            this.app.showToast(`Error al sincronizar: ${err.message}`);
+            this.app.showToast(err.message || 'No se pudo completar la sincronización.');
           } finally {
-            btn.disabled = false;
-            btn.textContent = 'Sincronización incremental ahora';
+            btnQuickSync.disabled = false;
+            btnQuickSync.textContent = 'Sincronización incremental rápida';
           }
         });
       });
@@ -425,13 +738,32 @@
     }
 
     openTrashView() {
-      this.openSubpanel('Papelera y recuperación', `${this.trash.length} elementos recuperables`, (body) => {
-        if (!this.trash.length) {
-          body.innerHTML = '<div class="p4-empty-state"><div class="p4-empty-title">Papelera vacía</div><div class="p4-empty-sub">Los registros eliminados del catálogo aparecerán aquí para poder restaurarlos.</div></div>';
+      this.openSubpanel('Papelera y recuperación', 'Cargando papelera del servidor...', async (body) => {
+        let items = [...this.trash];
+        try {
+          const remoteTrash = await window.storageEngine.listTrashFromServer();
+          if (Array.isArray(remoteTrash)) {
+            items = remoteTrash.map((r) => ({
+              id: r.id,
+              title: r.title,
+              artist: r.artist,
+              album: r.album || '',
+              genre: r.genre || '',
+              coverUrl: r.cover_url || '',
+              deletedAt: r.deleted_at || new Date().toISOString()
+            }));
+            this.trash = items;
+            this.saveTrash();
+          }
+        } catch (_) {}
+
+        if (!items.length) {
+          body.innerHTML = '<div class="p4-empty-state"><div class="p4-empty-title">Papelera vacía</div><div class="p4-empty-sub">Los registros eliminados del catálogo aparecerán aquí para poder restaurarlos. Los archivos originales de Google Drive nunca se borran automáticamente.</div></div>';
           return;
         }
         body.innerHTML = '';
-        this.trash.forEach((t) => {
+        const isOwner = Boolean(window.adminAuth && window.adminAuth.isOwner());
+        items.forEach((t) => {
           const row = document.createElement('div');
           row.className = 'queue-drag-row';
           row.innerHTML = `
@@ -439,20 +771,45 @@
               <div class="p4-track-title">${this.esc(t.title)}</div>
               <div class="p4-track-sub">${this.esc(t.artist)} · Eliminada ${new Date(t.deletedAt).toLocaleDateString()}</div>
             </div>
-            <button type="button" class="pill btn-restore" style="padding:5px 10px; font-size:11.5px; color:#C5F542; border-color:#C5F542;">Restaurar</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="pill btn-restore" style="padding:5px 10px; font-size:11.5px; color:#C5F542; border-color:#C5F542;">Restaurar</button>
+              ${isOwner ? '<button type="button" class="pill btn-del-perm" style="padding:5px 8px; font-size:11.5px; color:#FF9082; border-color:rgba(255,107,122,0.45);">Definitivo</button>' : ''}
+            </div>
           `;
-          row.querySelector('.btn-restore').addEventListener('click', () => {
-            const clean = { ...t };
-            delete clean.deletedAt;
-            this.app.tracks.unshift(clean);
-            this.trash = this.trash.filter((x) => x.id !== t.id);
-            this.saveTrash();
-            this.app.saveLocalState();
-            this.refreshStats();
-            this.app.renderAll();
-            this.openTrashView();
-            this.app.showToast(`"${clean.title}" restaurada al catálogo`);
+          row.querySelector('.btn-restore').addEventListener('click', async () => {
+            try {
+              const res = await window.storageEngine.restoreTrackOnServer(t.id);
+              const restored = res.track ? window.storageEngine.mapDbRowToTrack(res.track) : { ...t };
+              delete restored.deletedAt;
+              if (!this.app.tracks.some((x) => x.id === restored.id)) {
+                this.app.tracks.unshift(restored);
+              }
+              this.trash = this.trash.filter((x) => x.id !== t.id);
+              this.saveTrash();
+              this.app.saveLocalState();
+              this.refreshStats();
+              this.app.renderAll();
+              this.openTrashView();
+              this.app.showToast('Canción restaurada.');
+            } catch (err) {
+              this.app.showToast(err.message || 'No se pudo restaurar la canción.');
+            }
           });
+          const permBtn = row.querySelector('.btn-del-perm');
+          if (permBtn) {
+            permBtn.addEventListener('click', async () => {
+              if (!window.confirm(`¿Eliminar definitivamente el registro "${t.title}" de la base de datos? (Esta acción es irreversible; el archivo original en Google Drive NO se eliminará).`)) return;
+              try {
+                await window.storageEngine.deleteTrackPermanentOnServer(t.id);
+                this.trash = this.trash.filter((x) => x.id !== t.id);
+                this.saveTrash();
+                this.openTrashView();
+                this.app.showToast('Registro eliminado definitivamente.');
+              } catch (err) {
+                this.app.showToast(err.message || 'No se pudo eliminar el registro.');
+              }
+            });
+          }
           body.appendChild(row);
         });
       });

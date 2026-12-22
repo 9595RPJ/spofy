@@ -29,7 +29,15 @@
       } catch (_) {}
     }
 
+    isEnabled() {
+      if (window.userPrefs && window.userPrefs.prefs && window.userPrefs.prefs.saveSearchHistory === false) {
+        return false;
+      }
+      return true;
+    }
+
     add(entry) {
+      if (!this.isEnabled()) return;
       if (!entry || !entry.label) return;
       const key = `${entry.type || 'query'}::${String(entry.id || entry.label).toLowerCase().trim()}`;
       this.items = this.items.filter((x) => x.key !== key);
@@ -54,7 +62,9 @@
 
     clear() {
       this.items = [];
-      this.save();
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (_) {}
     }
 
     getRecent(limit = 4) {

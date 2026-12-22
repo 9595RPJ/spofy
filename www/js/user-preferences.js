@@ -193,27 +193,50 @@
     }
 
     validatePersonalBackup(obj) {
-      if (!obj || typeof obj !== 'object') return { ok: false, error: 'Archivo JSON inválido.' };
-      if (obj.schema !== 'spofy_personal_backup_v1' && !Array.isArray(obj.playlists) && !Array.isArray(obj.favorites)) {
-        return { ok: false, error: 'Formato de respaldo no compatible con Spofy.' };
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+        return { ok: false, error: 'Archivo JSON inválido.' };
+      }
+      if (obj.schema !== 'spofy_personal_backup_v1') {
+        return { ok: false, error: 'Esquema de respaldo no reconocido por Spofy (se requiere spofy_personal_backup_v1).' };
+      }
+      if (obj.favorites !== undefined && (!Array.isArray(obj.favorites) || !obj.favorites.every((x) => typeof x === 'string'))) {
+        return { ok: false, error: 'Lista de favoritos inválida en el respaldo.' };
+      }
+      if (obj.playlists !== undefined && (!Array.isArray(obj.playlists) || !obj.playlists.every((p) => p && typeof p === 'object' && typeof p.id === 'string'))) {
+        return { ok: false, error: 'Lista de playlists inválida en el respaldo.' };
       }
       return {
         ok: true,
         summary: {
           favoritesCount: Array.isArray(obj.favorites) ? obj.favorites.length : 0,
           playlistsCount: Array.isArray(obj.playlists) ? obj.playlists.length : 0,
-          hasPreferences: Boolean(obj.preferences),
-          hasProfile: Boolean(obj.profile && obj.profile.userName)
+          hasPreferences: Boolean(obj.preferences && typeof obj.preferences === 'object'),
+          hasProfile: Boolean(obj.profile && obj.profile.userName),
+          hasBulbyPrefs: Boolean(obj.bulbyPrefs && typeof obj.bulbyPrefs === 'object')
         }
       };
     }
 
     applyPersonalBackup(obj, mergeMode = true) {
+      const check = this.validatePersonalBackup(obj);
+      if (!check.ok) throw new Error(check.error);
+
       if (obj.profile && typeof obj.profile.userName === 'string' && window.storageEngine) {
         window.storageEngine.saveCloudConfig({ userName: obj.profile.userName });
       }
-      if (obj.preferences) {
+      if (obj.preferences && typeof obj.preferences === 'object') {
         this.save(obj.preferences);
+      }
+      if (obj.bulbyPrefs && typeof obj.bulbyPrefs === 'object' && window.bulbyMemory) {
+        window.bulbyMemory.savePrefs(obj.bulbyPrefs);
+      }
+      if (Array.isArray(obj.conversations) && obj.conversations.length && window.bulbyMemory) {
+        window.bulbyMemory.conversations = mergeMode
+          ? [...obj.conversations, ...(window.bulbyMemory.conversations || [])].slice(0, 40)
+          : obj.conversations.slice(0, 40);
+        if (typeof window.bulbyMemory.saveConversations === 'function') {
+          window.bulbyMemory.saveConversations();
+        }
       }
       if (Array.isArray(obj.favorites)) {
         const current = mergeMode ? JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]') : [];

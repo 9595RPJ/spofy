@@ -645,7 +645,9 @@
       });
 
       const listEl = body.querySelector('#all-songs-list');
-      list.slice(0, 60).forEach((t, idx) => {
+      if (!this.allSongsLimit || this.allSongsLimit < 60) this.allSongsLimit = 60;
+      const visibleList = list.slice(0, this.allSongsLimit);
+      visibleList.forEach((t, idx) => {
         const row = this.createCompactTrackRow(t, idx, list, 'Tus canciones');
         if (this.multiSelectMode) {
           row.classList.toggle('is-selected', this.selectedTrackIds.has(t.id));
@@ -659,6 +661,18 @@
         }
         listEl.appendChild(row);
       });
+      if (list.length > visibleList.length) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'pill';
+        moreBtn.style.cssText = 'width:100%; margin:12px 0; padding:10px; text-align:center; color:#C5F542; border-color:rgba(197,245,66,0.4);';
+        moreBtn.textContent = `Cargar más canciones (${visibleList.length} de ${list.length})`;
+        moreBtn.addEventListener('click', () => {
+          this.allSongsLimit += 60;
+          this.renderAllSongsBody();
+        });
+        listEl.appendChild(moreBtn);
+      }
     }
 
     // ==================== DESCARGAS (VERIFIED INDEXEDDB + QUEUE) ====================

@@ -101,8 +101,14 @@ class SpofyApp {
 
     document.body.classList.add('listener-mode');
 
-    // 1. Instant local initialization (never blocked by network or cloud latency)
-    this.loadLocalState();
+    // 1. Instant local initialization (IndexedDB restored BEFORE first render & queue restore, even offline!)
+    try {
+      await window.storageEngine.init();
+    } catch (idbErr) {
+      console.warn('IndexedDB init warning:', idbErr);
+    }
+
+    await this.loadLocalStateAsync();
     this.bindAudioEvents();
     if (window.HomeController) {
       this.homeController = new window.HomeController(this);
@@ -139,16 +145,12 @@ class SpofyApp {
     this.bindUIEvents();
     this.applyUserConfigToUI();
 
-    try {
-      await window.storageEngine.init();
-    } catch (idbErr) {
-      console.warn('IndexedDB init warning:', idbErr);
-    }
-
     await this.renderAll();
 
     if (this.tracks.length > 0) {
-      const restored = window.playbackQueue && window.playbackQueue.restoreQueueState(this.tracks);
+      const restored = window.playbackQueue && typeof window.playbackQueue.restoreQueueStateAsync === 'function'
+        ? await window.playbackQueue.restoreQueueStateAsync(this.tracks)
+        : (window.playbackQueue && window.playbackQueue.restoreQueueState(this.tracks));
       if (restored) {
         this.queue = window.playbackQueue.activeQueue;
         this.currentIndex = window.playbackQueue.currentIndex;
@@ -163,13 +165,13 @@ class SpofyApp {
       if (mp) mp.classList.add('is-empty');
     }
 
-    // 2. Background cloud sync (non-blocking: welcome & Home never wait on Supabase/Drive)
+    // 2. Background cloud sync (strictly READ-ONLY for normal listeners; never overwrites active/paused queue)
     this.syncFromSupabaseOnStartup()
       .then(async (updated) => {
         if (!updated) return;
-        // Preserve active playback queue & current song while refreshing catalog
         const currentTrackId = this.getCurrentTrack()?.id;
-        if (!this.isPlaying && this.audio.currentTime === 0) {
+        // Only initialize queue if queue is currently empty; never clobber a restored or paused queue!
+        if (!this.queue.length && this.tracks.length) {
           if (window.playbackQueue) {
             const idx = currentTrackId ? this.tracks.findIndex((t) => t.id === currentTrackId) : 0;
             window.playbackQueue.setQueue(this.tracks, idx >= 0 ? idx : 0, window.playbackQueue.contextLabel || 'Tu música');
@@ -177,8 +179,7 @@ class SpofyApp {
             this.currentIndex = window.playbackQueue.currentIndex;
           } else {
             this.queue = [...this.tracks];
-            const newIdx = currentTrackId ? this.queue.findIndex((t) => t.id === currentTrackId) : 0;
-            this.currentIndex = newIdx >= 0 ? newIdx : 0;
+            this.currentIndex = 0;
           }
           if (!this.audio.src && this.queue.length) {
             await this.loadTrack(this.currentIndex, false);
@@ -196,91 +197,198 @@ class SpofyApp {
 
     this._isSyncingCloud = true;
     try {
-      // Remember which tracks the user explicitly liked on this device
-      const userLikedIds = new Set(JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]'));
-      // Preserve local offline blobIds so downloaded tracks stay available offline
+      // Check lightweight non-sensitive catalog version first to skip redundant downloads
+      const lastKnownVer = Number(localStorage.getItem('spofy_catalog_version_v1') || '0');
+      const remoteState = await window.storageEngine.fetchCatalogVersion();
+      if (remoteState && Number(remoteState.catalog_version) === lastKnownVer && this.tracks.length > 0) {
+        return false;
+      }
+
+      const userLikedIds = new Set(this.safeJsonParse(localStorage.getItem('spofy_user_liked_ids'), [], 'spofy_user_liked_ids'));
+      const offlineMap = window.storageEngine.getOfflineMap();
       const localBlobMap = new Map(this.tracks.filter((t) => t.blobId).map((t) => [t.id, t.blobId]));
+      const lastServerCursor = localStorage.getItem('spofy_catalog_last_sync_v1') || '';
+      const serverTimeHint = (remoteState && (remoteState.server_time || remoteState.updated_at || remoteState.last_completed_at)) || null;
 
-      const byId = new Map();
-      // 1. Fetch tracks stored in Supabase table
-      try {
+      let nextTracks = null;
+      let nextServerCursor = serverTimeHint;
+
+      // Prefer TRUE INCREMENTAL delta sync using SERVER-EMITTED cursor (immune to ahead device clocks!)
+      if (lastServerCursor && this.tracks.length > 0 && typeof window.storageEngine.fetchCatalogDelta === 'function') {
+        try {
+          const delta = await window.storageEngine.fetchCatalogDelta(lastServerCursor, serverTimeHint);
+          if (delta) {
+            const byId = new Map(this.tracks.map((t) => [t.id, t]));
+            delta.deletedIds.forEach((delId) => {
+              const cur = byId.get(delId);
+              if (cur && !(cur.audioUrl && cur.audioUrl.startsWith('idb://'))) {
+                byId.delete(delId);
+              }
+            });
+            delta.upserts.forEach((rt) => {
+              rt.liked = userLikedIds.has(rt.id);
+              if (offlineMap[rt.id]) rt.blobId = offlineMap[rt.id];
+              else if (localBlobMap.has(rt.id)) rt.blobId = localBlobMap.get(rt.id);
+              byId.set(rt.id, rt);
+            });
+            nextTracks = Array.from(byId.values());
+            nextServerCursor = delta.serverCursor || serverTimeHint;
+          }
+        } catch (deltaErr) {
+          console.warn('Incremental delta aborted (falling back to full reconciliation):', deltaErr.message);
+          // Do NOT advance cursor or version on mid-page error; attempt full reconciliation below
+        }
+      }
+
+      // Full deterministic paginated reconciliation if cursor missing or delta had gaps/errors
+      if (!nextTracks) {
         const remoteTracks = await window.storageEngine.fetchTracksFromSupabase();
-        if (remoteTracks && remoteTracks.length) {
-          remoteTracks.forEach((rt) => {
-            rt.liked = userLikedIds.has(rt.id);
-            if (localBlobMap.has(rt.id)) rt.blobId = localBlobMap.get(rt.id);
-            byId.set(rt.id, rt);
-          });
-        }
-      } catch (sbErr) {
-        console.warn('Supabase table fetch skipped:', sbErr.message);
-      }
+        if (!Array.isArray(remoteTracks)) return false;
+        if (remoteTracks.length === 0 && this.tracks.length > 0 && !remoteState) return false;
 
-      // 2. Also auto-discover any tracks inside the user's 1 TB Google Drive Folder via the Secure Bridge
-      try {
-        const driveTracks = await window.storageEngine.fetchTracksFromGoogleDriveBridge();
-        if (driveTracks && driveTracks.length) {
-          driveTracks.forEach((dt) => {
-            dt.liked = userLikedIds.has(dt.id);
-            if (localBlobMap.has(dt.id)) dt.blobId = localBlobMap.get(dt.id);
-            byId.set(dt.id, dt);
-          });
-        }
-      } catch (driveErr) {
-        console.warn('Drive folder startup check:', driveErr.message);
-      }
+        const byId = new Map();
+        let maxTrackUpdated = serverTimeHint;
+        remoteTracks.forEach((rt) => {
+          rt.liked = userLikedIds.has(rt.id);
+          if (offlineMap[rt.id]) rt.blobId = offlineMap[rt.id];
+          else if (localBlobMap.has(rt.id)) rt.blobId = localBlobMap.get(rt.id);
+          byId.set(rt.id, rt);
+          if (rt.updatedAt && (!maxTrackUpdated || Date.parse(rt.updatedAt) > Date.parse(maxTrackUpdated))) {
+            maxTrackUpdated = rt.updatedAt;
+          }
+        });
 
-      if (byId.size > 0) {
+        // Preserve strictly local-only tracks (`idb://`)
         this.tracks.forEach((lt) => {
-          if (!byId.has(lt.id)) {
+          if (!byId.has(lt.id) && lt.audioUrl && lt.audioUrl.startsWith('idb://')) {
             lt.liked = userLikedIds.has(lt.id);
             byId.set(lt.id, lt);
           }
         });
-        this.tracks = Array.from(byId.values());
-        this.saveLocalState();
-        return true;
+        nextTracks = Array.from(byId.values());
+        nextServerCursor = maxTrackUpdated;
       }
-      return false;
+
+      const targetVer = remoteState && remoteState.catalog_version ? Number(remoteState.catalog_version) : null;
+      // Atomic commit ONLY after ALL pages succeeded; saves server cursor (NEVER device clock!)
+      const committed = await window.storageEngine.saveCatalogAtomic(nextTracks, targetVer, nextServerCursor);
+      if (!committed) return false;
+      this.tracks = nextTracks;
+      try { localStorage.setItem('ritmo_playlists', JSON.stringify(this.playlists)); } catch (_) {}
+      return true;
     } catch (e) {
-      console.warn('Supabase startup sync warning:', e.message);
+      console.warn('Supabase startup sync skipped (keeping local catalog):', e.message);
       return false;
     } finally {
       this._isSyncingCloud = false;
     }
   }
 
+  async loadLocalStateAsync() {
+    const rawLiked = localStorage.getItem('spofy_user_liked_ids');
+    const likedArr = this.safeJsonParse(rawLiked, [], 'spofy_user_liked_ids');
+    const userLikedIds = new Set(Array.isArray(likedArr) ? likedArr : []);
+    const offlineMap = window.storageEngine ? window.storageEngine.getOfflineMap() : {};
+    const demoIds = new Set(['trk_1', 'trk_2', 'trk_3', 'trk_4', 'trk_5']);
+
+    const normalizeList = (arr) =>
+      arr
+        .filter((t) => t && t.id && !demoIds.has(t.id) && !(t.audioUrl && t.audioUrl.includes('soundhelix.com')))
+        .map((t) => ({
+          ...t,
+          liked: userLikedIds.has(t.id),
+          blobId: offlineMap[t.id] || t.blobId,
+          audioUrl: (t.audioUrl || '').replace('http://jmtdskkkximvhbtxgunp.supabase.co/drive-bridge', 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge'),
+          coverUrl: (t.coverUrl || '').replace('http://jmtdskkkximvhbtxgunp.supabase.co/drive-bridge', 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge')
+        }));
+
+    // 1. Always prefer IndexedDB as the primary catalog source (even offline & for >400 tracks!)
+    let idbTracks = null;
+    if (window.storageEngine && window.storageEngine.db) {
+      idbTracks = await window.storageEngine.loadCatalogFromIndexedDB();
+    }
+
+    if (Array.isArray(idbTracks) && idbTracks.length > 0) {
+      this.tracks = normalizeList(idbTracks);
+    } else {
+      // 2. Safe one-time migration from legacy localStorage `ritmo_tracks`
+      const rawTracks = localStorage.getItem('ritmo_tracks');
+      const parsedTracks = this.safeJsonParse(rawTracks, null, 'ritmo_tracks');
+      if (Array.isArray(parsedTracks) && parsedTracks.length > 0) {
+        this.tracks = normalizeList(parsedTracks);
+        if (window.storageEngine && window.storageEngine.db) {
+          await window.storageEngine.saveCatalogToIndexedDB(this.tracks);
+        }
+      } else {
+        this.tracks = [...DEFAULT_TRACKS];
+      }
+    }
+
+    const rawPlaylists = localStorage.getItem('ritmo_playlists');
+    const parsedPlaylists = this.safeJsonParse(rawPlaylists, [], 'ritmo_playlists');
+    this.playlists = Array.isArray(parsedPlaylists) ? parsedPlaylists : [];
+  }
+
+  safeJsonParse(raw, fallback, keyName) {
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (_) {
+      // Preserve corrupted data copy for recovery without crashing startup or clearing storage
+      if (keyName) {
+        try { localStorage.setItem(`${keyName}_corrupt_backup`, String(raw).slice(0, 8000)); } catch (__) {}
+      }
+      return fallback;
+    }
+  }
+
   loadLocalState() {
-    const savedTracks = localStorage.getItem('ritmo_tracks');
-    const savedPlaylists = localStorage.getItem('ritmo_playlists');
-    const userLikedIds = new Set(JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]'));
+    const rawTracks = localStorage.getItem('ritmo_tracks');
+    const rawPlaylists = localStorage.getItem('ritmo_playlists');
+    const rawLiked = localStorage.getItem('spofy_user_liked_ids');
+
+    const likedArr = this.safeJsonParse(rawLiked, [], 'spofy_user_liked_ids');
+    const userLikedIds = new Set(Array.isArray(likedArr) ? likedArr : []);
 
     const demoIds = new Set(['trk_1', 'trk_2', 'trk_3', 'trk_4', 'trk_5']);
-    if (savedTracks) {
-      const parsed = JSON.parse(savedTracks)
-        .filter((t) => !demoIds.has(t.id) && !(t.audioUrl && t.audioUrl.includes('soundhelix.com')))
+    const parsedTracks = this.safeJsonParse(rawTracks, null, 'ritmo_tracks');
+
+    if (Array.isArray(parsedTracks)) {
+      const cleaned = parsedTracks
+        .filter((t) => t && t.id && !demoIds.has(t.id) && !(t.audioUrl && t.audioUrl.includes('soundhelix.com')))
         .map((t) => ({
           ...t,
           liked: userLikedIds.has(t.id),
           audioUrl: (t.audioUrl || '').replace('http://jmtdskkkximvhbtxgunp.supabase.co/drive-bridge', 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge'),
           coverUrl: (t.coverUrl || '').replace('http://jmtdskkkximvhbtxgunp.supabase.co/drive-bridge', 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge')
         }));
-      this.tracks = parsed.length ? parsed : [...DEFAULT_TRACKS];
+      this.tracks = cleaned.length ? cleaned : [...DEFAULT_TRACKS];
     } else {
       this.tracks = [...DEFAULT_TRACKS];
     }
 
-    if (!this.tracks.some((t) => t.id === 'trk_junior_h_las_noches')) {
-      this.tracks.unshift({ ...DEFAULT_TRACKS[0], liked: userLikedIds.has('trk_junior_h_las_noches') });
-    }
-
-    this.playlists = savedPlaylists ? JSON.parse(savedPlaylists) : [];
-    this.saveLocalState();
+    const parsedPlaylists = this.safeJsonParse(rawPlaylists, [], 'ritmo_playlists');
+    this.playlists = Array.isArray(parsedPlaylists) ? parsedPlaylists : [];
   }
 
   saveLocalState() {
-    localStorage.setItem('ritmo_tracks', JSON.stringify(this.tracks));
-    localStorage.setItem('ritmo_playlists', JSON.stringify(this.playlists));
+    // NEVER overwrite normal IndexedDB catalog or localStorage when isolated Pilot Mode is active!
+    if (window.spofyPilotMode && window.spofyPilotMode.isActive) {
+      return;
+    }
+    if (window.storageEngine && window.storageEngine.db) {
+      window.storageEngine.saveCatalogToIndexedDB(this.tracks).catch(() => {});
+    }
+    try {
+      // Avoid QuotaExceededError on large catalogs (>400 tracks live in IndexedDB)
+      if (this.tracks.length <= 400) {
+        localStorage.setItem('ritmo_tracks', JSON.stringify(this.tracks));
+      }
+    } catch (_) {}
+    try {
+      localStorage.setItem('ritmo_playlists', JSON.stringify(this.playlists));
+    } catch (_) {}
   }
 
   showToast(msg) {
@@ -335,7 +443,7 @@ class SpofyApp {
         this.playerUI.updateProgressUI(cur, dur);
       }
 
-      if (this.isPlaying && curTrack && window.playbackHistory) {
+      if (this.isPlaying && curTrack && window.playbackHistory && !(window.spofyPilotMode && window.spofyPilotMode.isActive)) {
         window.playbackHistory.updatePosition(curTrack.id, cur, dur);
       }
     });
@@ -413,7 +521,7 @@ class SpofyApp {
       if (window.mediaSessionBridge) window.mediaSessionBridge.updatePlaybackState(true);
 
       const cur = this.getCurrentTrack();
-      if (cur && window.playbackHistory && this._recordedPlayId !== cur.id) {
+      if (cur && window.playbackHistory && this._recordedPlayId !== cur.id && !(window.spofyPilotMode && window.spofyPilotMode.isActive)) {
         this._recordedPlayId = cur.id;
         window.playbackHistory.recordPlayStart(cur, this.audio.currentTime || 0);
         if (this.homeController) {
@@ -1111,34 +1219,27 @@ class SpofyApp {
         • <b>Álbum:</b> ${meta.album || '—'} · <b>Duración:</b> ${this.formatTime(this.detectedAudioDuration)}`;
     });
 
-    // Manual 1-Tap Google Drive 1 TB Folder Sync button (both on Home and in Upload tab)
+    // Legacy Drive Sync buttons now route through authorized Admin Drive Sync (never shows fake "carpeta vacía"!)
     const runDriveFolderSync = async (btnEl) => {
+      if (!window.adminAuth || !window.adminAuth.isAuthenticated()) {
+        this.showToast('Inicia sesión administrativa para sincronizar Google Drive.');
+        if (this.adminController) this.adminController.openAuthOrPanel();
+        return;
+      }
       const origText = btnEl ? btnEl.textContent : '';
       if (btnEl) {
         btnEl.disabled = true;
-        btnEl.textContent = '🔄 Escaneando Drive...';
+        btnEl.textContent = 'Sincronizando Drive...';
       }
-      this.showToast('🔄 Escaneando tu carpeta de Google Drive (1 TB)...');
+      this.showToast('Ejecutando sincronización administrativa con Google Drive...');
       try {
-        const driveTracks = await window.storageEngine.fetchTracksFromGoogleDriveBridge();
-        if (!driveTracks.length) {
-          this.showToast('Tu carpeta de Drive está vacía por ahora. ¡Sube un .mp3 o .flac ahí!');
-        } else {
-          const existingIds = new Set(this.tracks.map((t) => t.id));
-          let added = 0;
-          driveTracks.forEach((dt) => {
-            if (!existingIds.has(dt.id)) {
-              this.tracks.unshift(dt);
-              added++;
-            }
-          });
-          this.queue = [...this.tracks];
-          this.saveLocalState();
-          await this.renderAll();
-          this.showToast(`¡${driveTracks.length} canciones de Drive sincronizadas (${added} nuevas)! 🎉`);
-        }
+        const res = await window.storageEngine.triggerAdminDriveSync();
+        const summary = res.summary || {};
+        await this.syncFromSupabaseOnStartup();
+        await this.renderAll();
+        this.showToast(`Sincronizado: ${summary.upserted || 0} actualizadas (${summary.discovered || 0} en Drive).`);
       } catch (err) {
-        this.showToast(`Error al sincronizar Drive: ${err.message}`);
+        this.showToast(err.message || 'No se pudo sincronizar Google Drive.');
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
@@ -1188,13 +1289,15 @@ class SpofyApp {
       try {
         let audioUrl = '';
         let blobId = null;
-        let coverUrl = 'assets/app-icon.png';
+        let coverUrl = '';
         let provider = 'supabase';
+        let driveFileId = '';
 
         if (gdriveLink && !file) {
           const bridgeInfo = window.storageEngine.buildDriveBridgeTrackUrls(gdriveLink);
           audioUrl = bridgeInfo.audioUrl;
           coverUrl = bridgeInfo.coverUrl;
+          driveFileId = bridgeInfo.fileId;
           provider = 'gdrive_bridge';
         } else {
           const audioUpload = await window.storageEngine.uploadFile(file, 'tracks');
@@ -1209,7 +1312,9 @@ class SpofyApp {
         }
 
         const newTrack = {
-          id: `trk_${Date.now()}`,
+          id: driveFileId ? `gdrive_${driveFileId}` : `trk_${Date.now()}`,
+          driveId: driveFileId,
+          driveFileId,
           title,
           artist,
           album,
@@ -1616,12 +1721,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const otaBtn = document.getElementById('btn-force-ota-update');
   if (otaBtn) {
-    otaBtn.addEventListener('click', async () => {
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+    otaBtn.addEventListener('click', () => {
+      if (window.spofyApp && window.spofyApp.settingsController) {
+        window.spofyApp.settingsController.openVersionAndOTA();
       }
-      window.location.reload(true);
     });
   }
 

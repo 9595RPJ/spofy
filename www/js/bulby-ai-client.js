@@ -28,6 +28,17 @@
     }
 
     async ask(message, sampleTracks, context) {
+      // Hard privacy gate: NEVER send any request when allowExternalAI is disabled
+      const aiAllowed = Boolean(
+        window.bulbyMemory &&
+        typeof window.bulbyMemory.getPrefs === 'function' &&
+        window.bulbyMemory.getPrefs().allowExternalAI === true
+      );
+      if (!aiAllowed) {
+        this.cancelPending();
+        return { handled: false, blockedByPrivacy: true };
+      }
+
       if (navigator.onLine === false) {
         this.remoteStatus = 'offline';
         return { handled: false };

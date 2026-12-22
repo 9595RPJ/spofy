@@ -12,7 +12,7 @@
   class AdminAuthManager {
     constructor() {
       this.session = null; // { token, username, id, role: 'owner'|'editor', permissions, expiresAt }
-      this.lockMinutes = Number(localStorage.getItem(LOCK_MINS_KEY)) || 5;
+      this.lockMinutes = Number(localStorage.getItem(LOCK_MINS_KEY)) || 15;
       this.lastActivityMs = Date.now();
       this.hiddenAtMs = null;
       this.inactivityInterval = null;
@@ -52,8 +52,10 @@
     }
 
     setLockMinutes(mins) {
-      this.lockMinutes = [1, 5, 10, 15].includes(Number(mins)) ? Number(mins) : 5;
-      localStorage.setItem(LOCK_MINS_KEY, String(this.lockMinutes));
+      this.lockMinutes = [1, 5, 10, 15, 30].includes(Number(mins)) ? Number(mins) : 15;
+      try {
+        localStorage.setItem(LOCK_MINS_KEY, String(this.lockMinutes));
+      } catch (_) {}
     }
 
     touchActivity() {
@@ -72,7 +74,7 @@
           const awayMs = Date.now() - this.hiddenAtMs;
           this.hiddenAtMs = null;
           if (awayMs >= this.lockMinutes * 60 * 1000) {
-            this.signOut('Sesión administrativa bloqueada por inactividad');
+            this.signOut('Tu sesión administrativa ha terminado. Vuelve a ingresar.');
           }
         }
       });
@@ -80,7 +82,7 @@
       this.inactivityInterval = setInterval(() => {
         if (!this.isAuthenticated()) return;
         if (Date.now() - this.lastActivityMs >= this.lockMinutes * 60 * 1000) {
-          this.signOut('Sesión administrativa bloqueada por inactividad (5 min)');
+          this.signOut('Tu sesión administrativa ha terminado. Vuelve a ingresar.');
         }
       }, 15000);
     }
@@ -106,7 +108,7 @@
 
       if (!res.ok) {
         if (res.status === 401 && requireAuth) {
-          this.signOut('Tu sesión administrativa expiró.');
+          this.signOut('Tu sesión administrativa ha terminado. Vuelve a ingresar.');
         }
         throw new Error(data.error || `Error del servidor (${res.status})`);
       }
