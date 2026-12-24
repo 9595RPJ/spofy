@@ -23,7 +23,8 @@ class StorageEngine {
       supabaseBucket: 'audios',
       driveBridgeUrl: 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge',
       adminCatalogUrl: 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/admin-catalog',
-      driveFolderId: '1LpYg2iJXAFUXGxvjdbt-2qLd9YV6Qa8b',
+      driveFolderId: '',
+      driveImportEnabled: false, // Phase 7.1.5.1: drive-bridge v11 is read-only (stream/cover/list only)
       cloudinaryCloudName: '',
       cloudinaryUploadPreset: '',
       userName: ''
@@ -276,7 +277,7 @@ class StorageEngine {
       }
       const err = new Error(this.mapHttpError(res.status, data && data.error));
       err.status = res.status;
-      err.isMissingFunction404 = res.status === 404 && Boolean(data && data.code === 'NOT_FOUND' && /function/i.test(String(data.message || '')));
+      err.code = data && data.code;
       throw err;
     }
 
@@ -286,9 +287,10 @@ class StorageEngine {
     return data;
   }
 
-  // Upload file using server-issued Signed Upload URL (never uses anon key directly on Storage)
-  async uploadFile(file, folder = 'tracks') {
+  // Upload file strictly via server-issued Signed Upload URL (Phase 7.1.5: ZERO direct anon Storage fallback!)
+  async uploadFile(file, folder = 'tracks', options = {}) {
     const ext = file.name ? file.name.split('.').pop().toLowerCase() : 'mp3';
+    const clientRequestId = options && options.clientRequestId ? String(options.clientRequestId) : '';
     const localBlobId = `${folder}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     // 1. Optional Cloudinary
@@ -310,142 +312,75 @@ class StorageEngine {
       return { url: data.secure_url, blobId: localBlobId, provider: 'cloudinary' };
     }
 
-    // 2. Supabase Storage via Authorized Admin Signed Upload URL (with verified Phase 6 transition fallback ONLY if admin-catalog is not yet deployed)
+    // 2. Supabase Storage STRICTLY via Authorized Admin Signed Upload URL (NEVER falls back to anon direct Storage!)
     if (
       (this.config.provider === 'supabase' || this.config.provider === 'cloudinary_supabase') &&
       this.config.supabaseUrl
     ) {
-      try {
-        const signed = await this.callAdminCatalog({ action: 'create_signed_upload_url', folder, ext }, 20000);
-        const putRes = await fetch(signed.signedUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': file.type || 'application/octet-stream',
-            'x-upsert': 'true'
-          },
-          body: file
-        });
-        if (!putRes.ok) {
-          throw new Error(`No se pudo subir el archivo al servidor (HTTP ${putRes.status}).`);
-        }
-        await this.saveBlob(signed.fileId || localBlobId, file);
-        return {
-          url: signed.publicUrl,
-          blobId: signed.fileId || localBlobId,
-          provider: 'supabase'
-        };
-      } catch (err) {
-        if (!err || !err.isMissingFunction404 || !window.adminAuth || !window.adminAuth.isAuthenticated()) throw err;
-        // Phase 6 backward-compatible upload ONLY while admin-catalog is not yet deployed on tu-musica
-        const cleanUrl = this.config.supabaseUrl.replace(/\/$/, '');
-        const bucket = this.config.supabaseBucket || 'audios';
-        const objectPath = `${folder}/${localBlobId}.${ext}`;
-        const upRes = await fetch(`${cleanUrl}/storage/v1/object/${bucket}/${objectPath}`, {
-          method: 'POST',
-          headers: {
-            apikey: this.config.supabaseAnonKey,
-            Authorization: `Bearer ${this.config.supabaseAnonKey}`,
-            'Content-Type': file.type || 'application/octet-stream',
-            'x-upsert': 'true'
-          },
-          body: file
-        });
-        if (!upRes.ok) throw new Error(`No se pudo subir el archivo al servidor (HTTP ${upRes.status}).`);
-        await this.saveBlob(localBlobId, file);
-        return {
-          url: `${cleanUrl}/storage/v1/object/public/${bucket}/${objectPath}`,
-          blobId: localBlobId,
-          provider: 'supabase'
-        };
+      const payload = { action: 'create_signed_upload_url', folder, ext };
+      if (clientRequestId) payload.clientRequestId = clientRequestId;
+      const signed = await this.callAdminCatalog(payload, 20000);
+      const putRes = await fetch(signed.signedUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'false'
+        },
+        body: file
+      });
+      if (!putRes.ok) {
+        throw new Error(`No se pudo subir el archivo al servidor (HTTP ${putRes.status}).`);
       }
-    }
-
-    // 3. Pure local fallback
-    await this.saveBlob(localBlobId, file);
-    return { url: `idb://${localBlobId}`, blobId: localBlobId, provider: 'local' };
-  }
-
-  // Verified server-side track upsert (Admin only — throws on any error, zero false confirmations)
-  async syncTrackToSupabase(track) {
-    try {
-      return await this.callAdminCatalog({ action: 'upsert_track', track });
-    } catch (err) {
-      if (!err || !err.isMissingFunction404 || !window.adminAuth || !window.adminAuth.isAuthenticated()) throw err;
-      const cleanUrl = this.config.supabaseUrl.replace(/\/$/, '');
-      const row = {
-        id: track.id, title: track.title, artist: track.artist, album: track.album || '',
-        category: track.category || 'Música', genre: track.genre || 'Pop',
-        audio_url: track.audioUrl, cover_url: track.coverUrl || '', duration: Math.round(Number(track.duration || 0)), liked: false
+      await this.saveBlob(signed.fileId || localBlobId, file);
+      return {
+        url: signed.publicUrl,
+        objectPath: signed.objectPath,
+        blobId: signed.fileId || localBlobId,
+        provider: 'supabase'
       };
-      const res = await fetch(`${cleanUrl}/rest/v1/tracks`, {
-        method: 'POST',
-        headers: {
-          apikey: this.config.supabaseAnonKey,
-          Authorization: `Bearer ${this.config.supabaseAnonKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'resolution=merge-duplicates,return=representation'
-        },
-        body: JSON.stringify(row)
-      });
-      if (!res.ok) throw new Error(this.mapHttpError(res.status));
-      const rows = await res.json();
-      if (!Array.isArray(rows) || rows.length === 0) throw new Error('La operación no confirmó ningún registro.');
-      return { ok: true, affected: rows.length, fallback: 'phase6_compat' };
     }
+
+    // 3. Explicit local-only mode (only when provider === 'local')
+    await this.saveBlob(localBlobId, file);
+    return { url: `idb://${localBlobId}`, objectPath: null, blobId: localBlobId, provider: 'local' };
   }
 
-  async updateTrackOnServer(trackId, patch) {
-    try {
-      return await this.callAdminCatalog({ action: 'update_track', trackId, patch });
-    } catch (err) {
-      if (!err || !err.isMissingFunction404 || !window.adminAuth || !window.adminAuth.isAuthenticated()) throw err;
-      const cleanUrl = this.config.supabaseUrl.replace(/\/$/, '');
-      const safePatch = {};
-      if (patch.title !== undefined) safePatch.title = patch.title;
-      if (patch.artist !== undefined) safePatch.artist = patch.artist;
-      if (patch.album !== undefined) safePatch.album = patch.album;
-      if (patch.genre !== undefined) safePatch.genre = patch.genre;
-      if (patch.coverUrl !== undefined) safePatch.cover_url = patch.coverUrl;
-      const res = await fetch(`${cleanUrl}/rest/v1/tracks?id=eq.${encodeURIComponent(trackId)}`, {
-        method: 'PATCH',
-        headers: {
-          apikey: this.config.supabaseAnonKey,
-          Authorization: `Bearer ${this.config.supabaseAnonKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify(safePatch)
-      });
-      if (!res.ok) throw new Error(this.mapHttpError(res.status));
-      const rows = await res.json();
-      if (!Array.isArray(rows) || rows.length === 0) throw new Error('La operación no modificó ningún registro en el servidor.');
-      return { ok: true, affected: rows.length, fallback: 'phase6_compat' };
-    }
+  // Verified server-side track CREATION (Phase 7.1.5.1: strictly create-only, transactional, provenance-checked)
+  async syncTrackToSupabase(track, options = {}) {
+    const reqId = (options && options.clientRequestId) || `req_create_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const payload = {
+      action: 'create_track',
+      clientRequestId: String(reqId),
+      track: {
+        id: track.id,
+        driveFileId: track.driveFileId || track.driveId || '',
+        storageAudioPath: track.storageAudioPath || '',
+        storageCoverPath: track.storageCoverPath || '',
+        driveCoverFileId: track.driveCoverFileId || '',
+        title: track.title,
+        artist: track.artist,
+        album: track.album || '',
+        category: track.category || 'Música',
+        genre: track.genre || 'Sin género',
+        duration: Math.round(Number(track.duration) || 0)
+      }
+    };
+    return this.callAdminCatalog(payload);
   }
 
-  async trashTrackOnServer(trackId) {
-    try {
-      return await this.callAdminCatalog({ action: 'trash_track', trackId });
-    } catch (err) {
-      if (!err || !err.isMissingFunction404 || !window.adminAuth || !window.adminAuth.isAuthenticated()) throw err;
-      const cleanUrl = this.config.supabaseUrl.replace(/\/$/, '');
-      const res = await fetch(`${cleanUrl}/rest/v1/tracks?id=eq.${encodeURIComponent(trackId)}`, {
-        method: 'DELETE',
-        headers: {
-          apikey: this.config.supabaseAnonKey,
-          Authorization: `Bearer ${this.config.supabaseAnonKey}`,
-          Prefer: 'return=representation'
-        }
-      });
-      if (!res.ok) throw new Error(this.mapHttpError(res.status));
-      const rows = await res.json();
-      if (!Array.isArray(rows) || rows.length === 0) throw new Error('No se encontró la pista en el servidor.');
-      return { ok: true, affected: rows.length, fallback: 'phase6_compat' };
-    }
+  async updateTrackOnServer(trackId, patch, options = {}) {
+    const reqId = (options && options.clientRequestId) || `req_upd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return this.callAdminCatalog({ action: 'update_track', clientRequestId: String(reqId), trackId, patch });
   }
 
-  async restoreTrackOnServer(trackId) {
-    return this.callAdminCatalog({ action: 'restore_track', trackId });
+  async trashTrackOnServer(trackId, options = {}) {
+    const reqId = (options && options.clientRequestId) || `req_trash_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return this.callAdminCatalog({ action: 'trash_track', clientRequestId: String(reqId), trackId });
+  }
+
+  async restoreTrackOnServer(trackId, options = {}) {
+    const reqId = (options && options.clientRequestId) || `req_rest_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return this.callAdminCatalog({ action: 'restore_track', clientRequestId: String(reqId), trackId });
   }
 
   async listTrashFromServer() {
@@ -453,13 +388,18 @@ class StorageEngine {
     return res.trash || [];
   }
 
-  async deleteTrackPermanentOnServer(trackId) {
-    return this.callAdminCatalog({ action: 'delete_track_permanent', trackId, confirmPermanent: true });
+  async deleteTrackPermanentOnServer(trackId, options = {}) {
+    const reqId = (options && options.clientRequestId) || `req_del_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return this.callAdminCatalog({ action: 'delete_track_permanent', clientRequestId: String(reqId), trackId, confirmPermanent: true });
   }
 
   async listServerAuditLog() {
     const res = await this.callAdminCatalog({ action: 'list_audit_log' });
     return res.entries || [];
+  }
+
+  async checkAdminCatalogHealth() {
+    return this.callAdminCatalog({ action: 'health' }, 10000);
   }
 
   // ==================== READ-ONLY PAGINATED & INCREMENTAL CATALOG FETCH (LISTENERS) ====================
@@ -542,6 +482,18 @@ class StorageEngine {
   }
 
   async callAdminDriveBridge(action, bodyPayload = null) {
+    // Phase 7.1.5.1: Live drive-bridge v11 only supports read-only `stream`, `cover`, and `list`.
+    // Block unsupported admin import/sync calls explicitly without affecting playback, manual uploads, or the 100-track pilot.
+    const adminImportActions = new Set([
+      'sync', 'preview_import', 'start_import', 'step_import', 'pause_import', 'retry_failed', 'import_status'
+    ]);
+    if (adminImportActions.has(String(action)) && this.config.driveImportEnabled !== true) {
+      const err = new Error('La sincronización e importación masiva desde la carpeta principal está desactivada en 7.1.5.1 porque drive-bridge v11 solo ofrece lectura. Usa altas manuales o el Piloto de 100 canciones.');
+      err.code = 'DRIVE_IMPORT_DISABLED_V11';
+      err.status = 501;
+      throw err;
+    }
+
     const token = window.adminAuth && window.adminAuth.getAccessToken();
     if (!token) throw new Error('Tu sesión administrativa ha terminado. Vuelve a ingresar.');
 

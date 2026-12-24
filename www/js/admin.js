@@ -388,7 +388,29 @@
           }
         };
 
-        await restoreJobStateFromServer();
+        const driveImportEnabled = Boolean(window.storageEngine && window.storageEngine.config && window.storageEngine.config.driveImportEnabled === true);
+        if (!driveImportEnabled) {
+          statusEl.textContent = 'Desactivado en 7.1.5.1 (drive-bridge v11 solo lectura)';
+          statusEl.className = 'diag-badge warn';
+          previewBox.innerHTML = `
+            <div class="diag-card" style="border-color:rgba(255,193,7,0.45);">
+              <div style="font-size:12.5px; color:#FFFBEF; font-weight:800; margin-bottom:4px;">Importación masiva pausada en esta fase</div>
+              <div style="font-size:11.5px; color:#9ED1BC; line-height:1.4;">
+                El servicio actual <b>drive-bridge v11</b> opera solo en modo lectura/reproducción. La escucha habitual, las altas/ediciones manuales vía <b>admin-catalog</b> y el <b>Piloto de 100 canciones</b> siguen activos.
+              </div>
+            </div>
+          `;
+          ['#adm-btn-preview', '#adm-btn-batch-import', '#adm-sync-inc'].forEach((sel) => {
+            const el = body.querySelector(sel);
+            if (el) {
+              el.disabled = true;
+              el.style.opacity = '0.45';
+              el.title = 'Desactivado mientras drive-bridge v11 opere solo en modo lectura';
+            }
+          });
+        } else {
+          await restoreJobStateFromServer();
+        }
 
         // Mount isolated "Piloto de 100 canciones" entry ONLY when server enables & authorizes this admin
         if (window.spofyPilotMode && typeof window.spofyPilotMode.mountEntryInSyncPanel === 'function') {
@@ -489,7 +511,29 @@
               } catch (stepErr) {
                 // Re-sync stale step_seq on 409 without duplicating writes!
                 if (stepErr && stepErr.status === 409 && stepErr.data && typeof stepErr.data.currentStepSeq === 'number') {
-                  await restoreJobStateFromServer();
+                  const driveImportEnabled = Boolean(window.storageEngine && window.storageEngine.config && window.storageEngine.config.driveImportEnabled === true);
+        if (!driveImportEnabled) {
+          statusEl.textContent = 'Desactivado en 7.1.5.1 (drive-bridge v11 solo lectura)';
+          statusEl.className = 'diag-badge warn';
+          previewBox.innerHTML = `
+            <div class="diag-card" style="border-color:rgba(255,193,7,0.45);">
+              <div style="font-size:12.5px; color:#FFFBEF; font-weight:800; margin-bottom:4px;">Importación masiva pausada en esta fase</div>
+              <div style="font-size:11.5px; color:#9ED1BC; line-height:1.4;">
+                El servicio actual <b>drive-bridge v11</b> opera solo en modo lectura/reproducción. La escucha habitual, las altas/ediciones manuales vía <b>admin-catalog</b> y el <b>Piloto de 100 canciones</b> siguen activos.
+              </div>
+            </div>
+          `;
+          ['#adm-btn-preview', '#adm-btn-batch-import', '#adm-sync-inc'].forEach((sel) => {
+            const el = body.querySelector(sel);
+            if (el) {
+              el.disabled = true;
+              el.style.opacity = '0.45';
+              el.title = 'Desactivado mientras drive-bridge v11 opere solo en modo lectura';
+            }
+          });
+        } else {
+          await restoreJobStateFromServer();
+        }
 
         // Mount isolated "Piloto de 100 canciones" entry ONLY when server enables & authorizes this admin
         if (window.spofyPilotMode && typeof window.spofyPilotMode.mountEntryInSyncPanel === 'function') {

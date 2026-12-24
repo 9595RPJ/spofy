@@ -1,7 +1,6 @@
 // Main Application Logic for "Spofy – Tu Asistente Musical" (Bulby Edition)
-// Implements Splash screen, 01 Inicio, 02 Explorar (with Live Charts & New Releases),
-// 03 Playlists de Spofy + Supabase Cloud Catalog, 04 Favoritos & "¿Cómo te sientes hoy?" Mood Picker,
-// Bulby Live AI Assistant Chat, and Secret 5-Tap PIN (1234) Admin Unlock.
+// Phase 7.1.5: Strict server-authorized admin writes, retry idempotency,
+// Bulby Live AI Assistant Chat, and Secret 5-Tap Admin NIP Access.
 
 const DEFAULT_TRACKS = [
   {
@@ -1271,6 +1270,11 @@ class SpofyApp {
       const file = fileInput.files[0];
       const gdriveLink = gdriveInput ? gdriveInput.value.trim() : '';
 
+      if (!window.adminAuth || !window.adminAuth.isAuthenticated()) {
+        this.showToast('Inicia sesión administrativa para subir o registrar canciones');
+        return;
+      }
+
       if (!file && !gdriveLink) {
         this.showToast('Selecciona un archivo de audio o pega un enlace de Google Drive');
         return;
@@ -1279,9 +1283,25 @@ class SpofyApp {
       const btn = document.getElementById('btn-submit-audio');
       const title = document.getElementById('audio-title-input').value.trim() || (file ? file.name : 'Canción de Drive');
       const artist = document.getElementById('audio-artist-input').value.trim() || 'Artista';
-      const album = document.getElementById('audio-album-input').value.trim() || 'Google Drive 1TB';
+      const album = document.getElementById('audio-album-input').value.trim() || 'Google Drive';
       const genre = document.getElementById('audio-genre-input').value;
       const duration = this.detectedAudioDuration || 210;
+
+      // Idempotent draft key so a network failure + retry NEVER duplicates tracks or Storage objects!
+      const draftSignature = file
+        ? `file:${file.name}:${file.size}:${file.lastModified || 0}:${this.pendingAudioCoverFile ? this.pendingAudioCoverFile.name : ''}`
+        : `drive:${gdriveLink}`;
+      if (!this._pendingUploadDraft || this._pendingUploadDraft.signature !== draftSignature) {
+        const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        this._pendingUploadDraft = {
+          signature: draftSignature,
+          clientRequestId: `req_${suffix}`,
+          trackId: `trk_${suffix}`,
+          audioUpload: null,
+          coverUpload: null
+        };
+      }
+      const draft = this._pendingUploadDraft;
 
       btn.disabled = true;
       btn.textContent = 'Guardando en nube...';
@@ -1292,6 +1312,8 @@ class SpofyApp {
         let coverUrl = '';
         let provider = 'supabase';
         let driveFileId = '';
+        let storageAudioPath = '';
+        let storageCoverPath = '';
 
         if (gdriveLink && !file) {
           const bridgeInfo = window.storageEngine.buildDriveBridgeTrackUrls(gdriveLink);
@@ -1300,21 +1322,33 @@ class SpofyApp {
           driveFileId = bridgeInfo.fileId;
           provider = 'gdrive_bridge';
         } else {
-          const audioUpload = await window.storageEngine.uploadFile(file, 'tracks');
-          audioUrl = audioUpload.url;
-          blobId = audioUpload.blobId;
-          provider = audioUpload.provider;
+          if (!draft.audioUpload) {
+            draft.audioUpload = await window.storageEngine.uploadFile(file, 'tracks', {
+              clientRequestId: `${draft.clientRequestId}:audio`
+            });
+          }
+          audioUrl = draft.audioUpload.url;
+          storageAudioPath = draft.audioUpload.objectPath || '';
+          blobId = draft.audioUpload.blobId;
+          provider = draft.audioUpload.provider;
         }
 
         if (this.pendingAudioCoverFile) {
-          const coverUpload = await window.storageEngine.uploadFile(this.pendingAudioCoverFile, 'covers');
-          coverUrl = coverUpload.url;
+          if (!draft.coverUpload) {
+            draft.coverUpload = await window.storageEngine.uploadFile(this.pendingAudioCoverFile, 'covers', {
+              clientRequestId: `${draft.clientRequestId}:cover`
+            });
+          }
+          coverUrl = draft.coverUpload.url;
+          storageCoverPath = draft.coverUpload.objectPath || '';
         }
 
         const newTrack = {
-          id: driveFileId ? `gdrive_${driveFileId}` : `trk_${Date.now()}`,
+          id: driveFileId ? `gdrive_${driveFileId}` : draft.trackId,
           driveId: driveFileId,
           driveFileId,
+          storageAudioPath,
+          storageCoverPath,
           title,
           artist,
           album,
@@ -1329,11 +1363,23 @@ class SpofyApp {
           createdAt: new Date().toISOString()
         };
 
-        await window.storageEngine.syncTrackToSupabase(newTrack);
+        const serverRes = await window.storageEngine.syncTrackToSupabase(newTrack, {
+          clientRequestId: draft.clientRequestId
+        });
+        const confirmedTrack = (serverRes && serverRes.track && window.storageEngine.mapDbRowToTrack)
+          ? { ...newTrack, ...window.storageEngine.mapDbRowToTrack(serverRes.track), blobId }
+          : newTrack;
 
-        this.tracks.unshift(newTrack);
+        // Deduplicated local update (never inserts duplicate on retry)
+        const existingIdx = this.tracks.findIndex((t) => t.id === confirmedTrack.id);
+        if (existingIdx >= 0) {
+          this.tracks[existingIdx] = confirmedTrack;
+        } else {
+          this.tracks.unshift(confirmedTrack);
+        }
         this.queue = [...this.tracks];
         this.saveLocalState();
+        this._pendingUploadDraft = null;
 
         fileInput.value = '';
         if (gdriveInput) gdriveInput.value = '';

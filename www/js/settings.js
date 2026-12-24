@@ -6,10 +6,9 @@
 (function () {
   'use strict';
 
-  const APP_WEB_VERSION = '7.1.3-ota-piloto.1';
-  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v13';
+  const APP_WEB_VERSION = '7.1.5.1-cierre-escrituras.1';
+  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v15';
   const APK_BASE_VERSION = '1.0 (Capacitor 6)';
-  const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 
   function svgUri(svg) {
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
@@ -486,6 +485,7 @@
     openVersionAndOTA() {
       this.openSubpanel('Versión de Spofy', 'Actualizaciones web OTA y verificación de origen', async (body) => {
         const swInfo = await this.queryActiveServiceWorkerInfo();
+        const matchesCache = swInfo.cacheName === EXPECTED_SW_CACHE;
         const pendingFlag = sessionStorage.getItem('spofy_ota_pending_apply');
         const verifiedNotice = pendingFlag
           ? (swInfo.cacheName === EXPECTED_SW_CACHE
@@ -501,7 +501,7 @@
             <div class="diag-row"><span>Caché SW activa</span><b id="ota-sw-cache">${this.esc(swInfo.cacheName)}</b></div>
             <div class="diag-row"><span>Origen WebView</span><b style="font-size:11px;">${this.esc(window.location.origin)}</b></div>
             <div class="diag-row"><span>Alcance SW</span><b style="font-size:11px;">${this.esc(swInfo.scope || window.location.pathname)}</b></div>
-            <div class="diag-row"><span>Estado</span><span id="ota-status-badge" class="diag-badge ${navigator.onLine === false ? 'gray' : 'ok'}">${navigator.onLine === false ? 'Sin conexión' : 'Verificado'}</span></div>
+            <div class="diag-row"><span>Estado</span><span id="ota-status-badge" class="diag-badge ${navigator.onLine === false ? 'gray' : matchesCache ? 'ok' : 'warn'}">${navigator.onLine === false ? 'Sin conexión' : matchesCache ? 'Verificado' : 'Por verificar'}</span></div>
             ${verifiedNotice}
           </div>
           <div id="ota-action-box" style="margin-bottom:10px;"></div>
@@ -609,6 +609,12 @@
               const refreshed = await this.queryActiveServiceWorkerInfo();
               const cacheEl = body.querySelector('#ota-sw-cache');
               if (cacheEl) cacheEl.textContent = refreshed.cacheName;
+              if (refreshed.cacheName !== EXPECTED_SW_CACHE) {
+                statusBadge.textContent = 'Por verificar';
+                statusBadge.className = 'diag-badge warn';
+                this.app.showToast('No se pudo confirmar la versión activa. Vuelve a intentarlo con conexión estable.');
+                return;
+              }
               statusBadge.textContent = 'Al día';
               statusBadge.className = 'diag-badge ok';
               this.app.showToast(`Ya tienes la versión más reciente (${APP_WEB_VERSION}).`);
@@ -641,12 +647,8 @@
         `;
         body.querySelector('#st-clr-cache').addEventListener('click', async () => {
           if (window.coverManager) window.coverManager.clearMemoryBlobs();
-          if ('caches' in window) {
-            const keys = await caches.keys();
-            // Strictly restrict cleanup to outdated UI shell caches (never delete audio/cover caches broadly)
-            await Promise.all(keys.filter((k) => UI_SHELL_CACHE_PATTERN.test(k) && k !== EXPECTED_SW_CACHE).map((k) => caches.delete(k)));
-          }
-          this.app.showToast('Caché temporal limpiada (descargas y datos intactos)');
+          // El Service Worker retira las versiones anteriores durante la activación.
+          this.app.showToast('Caché temporal de portadas limpiada. Se conservan la interfaz y las descargas.');
         });
       });
     }

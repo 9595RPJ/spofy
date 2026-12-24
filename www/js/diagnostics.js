@@ -61,26 +61,21 @@
         checks.push({ id: 'supabase_storage', name: 'Supabase Storage', ...r });
       }
 
-      // 4 & 5. Google Drive & drive-bridge Edge Function (LIGHTWEIGHT health check — NEVER scans Drive!)
+      // 4 & 5. Google Drive & drive-bridge v11 (read-only playback check — NEVER triggers unsupported v11 admin actions!)
       if (!online) {
         checks.push({ id: 'drive_bridge', name: 'Google Drive / drive-bridge', status: 'gray', detail: 'Desconectado (sin internet)', ms: 0 });
       } else {
         const r = await this.timedProbe(async () => {
-          const bridgeUrl = cfg.driveBridgeUrl || 'https://jmtdskkkximvhbtxgunp.supabase.co/functions/v1/drive-bridge';
-          const res = await fetch(`${bridgeUrl}?action=health`);
-          let d = {};
-          try { d = await res.json(); } catch (_) {}
-          if (res.status === 503 || d.status === 'unconfigured') {
-            return { status: 'gray', detail: 'Servicio no configurado en el servidor' };
+          const sampleDrive = this.app.tracks.find((t) => (t.audioUrl || '').includes('drive-bridge'));
+          if (!sampleDrive) return { status: 'gray', detail: 'Sin pista de referencia en drive-bridge' };
+          const res = await fetch(sampleDrive.audioUrl, { headers: { Range: 'bytes=0-1' } });
+          if (res.status === 206 || res.ok) {
+            return { status: 'ok', detail: 'Modo lectura operativo (HTTP ' + res.status + ') · Importación masiva desactivada en v11' };
           }
           if (res.status === 403 || res.status === 401) {
-            return { status: 'warn', detail: 'Sin permisos para consultar Drive' };
+            return { status: 'warn', detail: 'Sin permisos de lectura en Drive (HTTP ' + res.status + ')' };
           }
-          if (!res.ok || d.ok !== true) {
-            return { status: 'err', detail: d.detail || `Error temporal (HTTP ${res.status})` };
-          }
-          const lastSync = d.lastCompletedAt ? ` · Última sync: ${new Date(d.lastCompletedAt).toLocaleDateString()}` : '';
-          return { status: 'ok', detail: `Conectado (v${d.catalogVersion || 1}${lastSync})` };
+          return { status: 'err', detail: `Error temporal (HTTP ${res.status})` };
         });
         checks.push({ id: 'drive_bridge', name: 'Google Drive / drive-bridge', ...r });
       }
@@ -196,6 +191,25 @@
         ms: 0
       });
 
+      // 16. Authorized admin-catalog health check (uses phone's active admin session directly — zero tokens printed/copied!)
+      if (!online) {
+        checks.push({ id: 'admin_catalog', name: 'Escritura autorizada (admin-catalog)', status: 'gray', detail: 'No comprobado (sin internet)', ms: 0 });
+      } else if (!window.adminAuth || !window.adminAuth.isAuthenticated()) {
+        checks.push({ id: 'admin_catalog', name: 'Escritura autorizada (admin-catalog)', status: 'gray', detail: 'Requiere sesión administrativa activa', ms: 0 });
+      } else {
+        const r = await this.timedProbe(async () => {
+          const h = await window.storageEngine.checkAdminCatalogHealth();
+          if (h && h.ok) {
+            if (h.adminWritesEnabled === false) {
+              return { status: 'warn', detail: `v${h.version || '?'} · Escrituras suspendidas en contingencia solo lectura` };
+            }
+            return { status: 'ok', detail: `v${h.version || '?'} operativo (${h.actor ? h.actor.username : 'admin'})` };
+          }
+          return { status: 'err', detail: 'Respuesta inválida de admin-catalog' };
+        });
+        checks.push({ id: 'admin_catalog', name: 'Escritura autorizada (admin-catalog)', ...r });
+      }
+
       const okCount = checks.filter((c) => c.status === 'ok').length;
       const warnCount = checks.filter((c) => c.status === 'warn').length;
       const errCount = checks.filter((c) => c.status === 'err').length;
@@ -203,7 +217,7 @@
 
       this.lastReport = {
         checkedAt: new Date().toISOString(),
-        appVersion: '6.0.0-ota',
+        appVersion: '7.1.5.1-cierre-escrituras.1',
         platform: navigator.userAgent.slice(0, 120),
         overall: errCount > 0 ? 'Con errores' : warnCount > 0 ? 'Operativo con advertencias' : 'Operativo',
         summary: { ok: okCount, warn: warnCount, err: errCount, unconfigured: grayCount },
