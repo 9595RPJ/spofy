@@ -207,6 +207,19 @@
             </div>
           `;
 
+          if (pl.isPersonal && pl.tracks.length >= 4 && !pl.customCover) {
+            const collageImgs = card.querySelectorAll('.p4-pl-collage img');
+            collageImgs.forEach((imgEl, i) => {
+              const tr = pl.tracks[i];
+              window.coverManager.bindImageFallback(imgEl, window.coverManager.getImmediateCoverUrl(tr), tr);
+            });
+          } else if (!pl.customCover && !pl.art && pl.tracks.length > 0) {
+            const singleImg = card.querySelector('img.mfy-card-bg');
+            if (singleImg) {
+              window.coverManager.bindImageFallback(singleImg, window.coverManager.getImmediateCoverUrl(pl.tracks[0]), pl.tracks[0]);
+            }
+          }
+
           card.querySelector('.mfy-play-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             if (pl.tracks.length) {
@@ -307,7 +320,7 @@
         </div>
       `;
 
-      window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+      window.coverManager.bindImageFallback(row.querySelector('img'), cover, track);
 
       row.querySelector('.p4-track-left').addEventListener('click', () => {
         this.app.playFromList(listRef, idx, { contextLabel });
@@ -333,6 +346,7 @@
             name: albName,
             artist: artName,
             year: t.year || '',
+            repTrack: t,
             coverUrl: window.coverManager.getImmediateCoverUrl(t),
             tracks: []
           });
@@ -357,6 +371,10 @@
     }
 
     renderAlbumsGrid(container, tracks) {
+      if (this._albumObserver) {
+        try { this._albumObserver.disconnect(); } catch (_) {}
+        this._albumObserver = null;
+      }
       const albums = this.groupAlbums(tracks);
       if (!albums.length) {
         container.innerHTML = '<p class="subtle-empty-note">No hay álbumes en tu biblioteca.</p>';
@@ -364,28 +382,60 @@
       }
       const grid = document.createElement('div');
       grid.className = 'p4-album-grid';
-      albums.forEach((alb) => {
+
+      const placeholder = window.coverManager ? window.coverManager.PLACEHOLDER_SVG : '';
+      const observerEntries = new WeakMap();
+      const loadCardCover = (imgEl) => {
+        const meta = observerEntries.get(imgEl);
+        if (!meta || meta.requested) return;
+        meta.requested = true;
+        window.coverManager.applyCoverToImage(imgEl, meta.coverUrl, meta.repTrack);
+      };
+
+      let observer = null;
+      if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              loadCardCover(entry.target);
+              observer.unobserve(entry.target);
+            }
+          }
+        }, { rootMargin: '0px 0px 40px 0px', threshold: 0.01 });
+        this._albumObserver = observer;
+      }
+
+      const frag = document.createDocumentFragment();
+      albums.forEach((alb, idx) => {
         const card = document.createElement('div');
         card.className = 'p4-album-card';
         card.innerHTML = `
-          <img class="p4-album-cover" loading="lazy" src="${this.esc(alb.coverUrl)}" alt="${this.esc(alb.name)}" />
+          <img class="p4-album-cover" decoding="async" src="${this.esc(placeholder)}" alt="${this.esc(alb.name)}" />
           <div class="p4-album-title">${this.esc(alb.name)}</div>
           <div class="p4-album-sub">${this.esc(alb.artist)}${alb.year ? ` · ${this.esc(alb.year)}` : ''}</div>
         `;
-        window.coverManager.bindImageFallback(card.querySelector('img'), alb.coverUrl);
+        const imgEl = card.querySelector('img');
+        observerEntries.set(imgEl, { coverUrl: alb.coverUrl, repTrack: alb.repTrack, requested: false });
+        if (observer) {
+          observer.observe(imgEl);
+        } else if (idx < 8) {
+          loadCardCover(imgEl);
+        }
         card.addEventListener('click', () => this.openAlbumDetail(alb));
-        grid.appendChild(card);
+        frag.appendChild(card);
       });
+      grid.appendChild(frag);
       container.appendChild(grid);
     }
 
     openAlbumDetail(alb) {
       const totalSec = alb.tracks.reduce((acc, t) => acc + (Number(t.duration) || 0), 0);
       const mins = Math.max(1, Math.round(totalSec / 60));
+      const placeholder = window.coverManager ? window.coverManager.PLACEHOLDER_SVG : '';
       this.openSubview('album', alb.name, `${alb.artist}${alb.year ? ` · ${alb.year}` : ''} · ${alb.tracks.length} canciones · ${mins} min`, (body) => {
         body.innerHTML = `
           <div style="display:flex; flex-direction:column; align-items:center; text-align:center; margin-bottom:14px;">
-            <img id="sub-alb-cover" style="width:168px; height:168px; border-radius:20px; object-fit:cover; box-shadow:0 14px 28px rgba(0,0,0,0.4);" src="${this.esc(alb.coverUrl)}" alt="${this.esc(alb.name)}" />
+            <img id="sub-alb-cover" style="width:168px; height:168px; border-radius:20px; object-fit:cover; box-shadow:0 14px 28px rgba(0,0,0,0.4);" src="${this.esc(placeholder)}" alt="${this.esc(alb.name)}" />
           </div>
           <div class="fav-action-row">
             <button type="button" class="fav-play-btn" id="sub-alb-play">▶ Reproducir</button>
@@ -397,7 +447,7 @@
           </div>
           <div class="p4-track-list" id="sub-alb-tracks"></div>
         `;
-        window.coverManager.bindImageFallback(body.querySelector('#sub-alb-cover'), alb.coverUrl);
+        window.coverManager.applyCoverToImage(body.querySelector('#sub-alb-cover'), alb.coverUrl, alb.repTrack || alb.tracks[0]);
 
         body.querySelector('#sub-alb-play').addEventListener('click', () => {
           if (window.playbackQueue) window.playbackQueue.shuffle = false;
@@ -430,6 +480,7 @@
         if (!map.has(key)) {
           map.set(key, {
             name,
+            repTrack: t,
             coverUrl: window.coverManager.getImmediateCoverUrl(t),
             tracks: [],
             albums: new Set()
@@ -443,6 +494,10 @@
     }
 
     renderArtistsGrid(container, tracks) {
+      if (this._artistObserver) {
+        try { this._artistObserver.disconnect(); } catch (_) {}
+        this._artistObserver = null;
+      }
       const artists = this.groupArtists(tracks);
       if (!artists.length) {
         container.innerHTML = '<p class="subtle-empty-note">No hay artistas en tu biblioteca.</p>';
@@ -450,14 +505,32 @@
       }
       const list = document.createElement('div');
       list.className = 'p4-track-list';
-      artists.forEach((art) => {
+      const placeholder = window.coverManager ? window.coverManager.PLACEHOLDER_SVG : '';
+      const observerEntries = new WeakMap();
+      let observer = null;
+      if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              const meta = observerEntries.get(entry.target);
+              if (meta && !meta.requested) {
+                meta.requested = true;
+                window.coverManager.applyCoverToImage(entry.target, meta.coverUrl, meta.repTrack);
+              }
+              observer.unobserve(entry.target);
+            }
+          }
+        }, { rootMargin: '0px 0px 40px 0px', threshold: 0.01 });
+        this._artistObserver = observer;
+      }
+
+      artists.forEach((art, idx) => {
         const row = document.createElement('div');
         row.className = 'p4-recent-row';
-        const initials = art.name.slice(0, 2).toUpperCase();
         row.innerHTML = `
           <div class="p4-recent-left">
             <div class="p4-artist-avatar" style="width:52px;height:52px;font-size:17px;">
-              <img src="${this.esc(art.coverUrl)}" alt="${this.esc(art.name)}" onerror="this.style.display='none';this.parentElement.textContent='${this.esc(initials)}';" />
+              <img src="${this.esc(placeholder)}" alt="${this.esc(art.name)}" />
             </div>
             <div style="min-width:0;">
               <div class="p4-recent-title">${this.esc(art.name)}</div>
@@ -465,6 +538,10 @@
             </div>
           </div>
         `;
+        const imgEl = row.querySelector('img');
+        observerEntries.set(imgEl, { coverUrl: art.coverUrl, repTrack: art.repTrack, requested: false });
+        if (observer) observer.observe(imgEl);
+        else if (idx < 10) window.coverManager.applyCoverToImage(imgEl, art.coverUrl, art.repTrack);
         row.addEventListener('click', () => this.openArtistDetail(art.name));
         list.appendChild(row);
       });
@@ -474,13 +551,15 @@
     openArtistDetail(artistName) {
       const artistTracks = this.app.tracks.filter((t) => (t.artist || '').toLowerCase() === String(artistName || '').toLowerCase());
       const albums = this.groupAlbums(artistTracks);
-      const cover = artistTracks.length ? window.coverManager.getImmediateCoverUrl(artistTracks[0]) : window.coverManager.PLACEHOLDER_SVG;
+      const repTrack = artistTracks.length ? artistTracks[0] : null;
+      const cover = repTrack ? window.coverManager.getImmediateCoverUrl(repTrack) : window.coverManager.PLACEHOLDER_SVG;
+      const placeholder = window.coverManager ? window.coverManager.PLACEHOLDER_SVG : '';
 
       this.openSubview('artist', artistName, `${artistTracks.length} canciones en tu música · ${albums.length} álbumes`, (body) => {
         body.innerHTML = `
           <div style="display:flex; flex-direction:column; align-items:center; margin-bottom:14px;">
             <div class="p4-artist-avatar" style="width:116px;height:116px;">
-              <img id="sub-art-img" src="${this.esc(cover)}" alt="${this.esc(artistName)}" />
+              <img id="sub-art-img" src="${this.esc(placeholder)}" alt="${this.esc(artistName)}" />
             </div>
           </div>
           <div class="fav-action-row">
@@ -490,7 +569,7 @@
           <div class="p4-sec-head"><h3 class="p4-sec-title">En tu biblioteca</h3></div>
           <div class="p4-track-list" id="sub-art-tracks"></div>
         `;
-        window.coverManager.bindImageFallback(body.querySelector('#sub-art-img'), cover);
+        window.coverManager.applyCoverToImage(body.querySelector('#sub-art-img'), cover, repTrack);
         body.querySelector('#sub-art-play').addEventListener('click', () => {
           if (artistTracks.length) this.app.playFromList(artistTracks, 0, { contextLabel: artistName });
         });

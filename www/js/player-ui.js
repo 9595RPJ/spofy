@@ -196,15 +196,18 @@
         prevBadge.classList.toggle('visible', isPrev);
       }
 
-      // Smooth cover swap
+      // Smooth cover swap (always cancels pending retry from previous track on #fp-cover)
       const fpCover = document.getElementById('fp-cover');
       if (fpCover && resolvedCoverUrl) {
-        if (fpCover.src !== resolvedCoverUrl) {
-          fpCover.classList.add('is-swapping');
+        const changed = fpCover.src !== resolvedCoverUrl;
+        if (changed) fpCover.classList.add('is-swapping');
+        if (window.coverManager && typeof window.coverManager.applyCoverToImage === 'function') {
+          window.coverManager.applyCoverToImage(fpCover, resolvedCoverUrl, track);
+        } else if (changed) {
           fpCover.src = resolvedCoverUrl;
-          if (window.coverManager) window.coverManager.bindImageFallback(fpCover, resolvedCoverUrl);
-          setTimeout(() => fpCover.classList.remove('is-swapping'), 180);
+          if (window.coverManager) window.coverManager.bindImageFallback(fpCover, resolvedCoverUrl, track);
         }
+        if (changed) setTimeout(() => fpCover.classList.remove('is-swapping'), 180);
       }
 
       // Dynamic cover-matched dark forest background
@@ -649,7 +652,7 @@
             <span style="font-size:11px; font-weight:900; color:#C5F542;">SONANDO</span>
           </div>
         `;
-        window.coverManager.bindImageFallback(curWrap.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(curWrap.querySelector('img'), cover, current);
       } else {
         curWrap.innerHTML = '<p class="subtle-empty-note">Ninguna canción activa.</p>';
       }
@@ -680,7 +683,7 @@
           </div>
         `;
 
-        window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(row.querySelector('img'), cover, track);
 
         row.querySelector('.collection-row-left').addEventListener('click', () => {
           this.app.loadTrack(queueIndex, true);
@@ -953,8 +956,12 @@
 
       const coverUrl = window.coverManager.getImmediateCoverUrl(track);
       if (coverEl) {
-        coverEl.src = coverUrl;
-        window.coverManager.bindImageFallback(coverEl, coverUrl);
+        if (window.coverManager && typeof window.coverManager.applyCoverToImage === 'function') {
+          window.coverManager.applyCoverToImage(coverEl, coverUrl, track);
+        } else {
+          coverEl.src = coverUrl;
+          window.coverManager.bindImageFallback(coverEl, coverUrl, track);
+        }
       }
       if (titleEl) titleEl.textContent = track.title || '';
       if (artistEl) artistEl.textContent = track.artist || '';
@@ -1113,7 +1120,7 @@
         </div>
         <p style="font-size:11px; color:#9ED1BC; line-height:1.4; margin-top:6px;">${this.esc(report.outputNote)}</p>
       `;
-      window.coverManager.bindImageFallback(content.querySelector('#fp-info-cover'), coverUrl);
+      window.coverManager.bindImageFallback(content.querySelector('#fp-info-cover'), coverUrl, track);
     }
 
     bindOptionsAndInfoModals() {

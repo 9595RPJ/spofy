@@ -159,7 +159,7 @@
           </div>
         `;
 
-        window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
 
         row.querySelector('.p4-track-left').addEventListener('click', () => {
           this.app.playFromList(visible, idx, { contextLabel: 'Tus favoritos' });

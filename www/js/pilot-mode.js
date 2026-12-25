@@ -107,11 +107,44 @@
   class SpofyPilotModeController {
     constructor() {
       this.isActive = false;
+      this.workerTrialActive = false;
+      this.workerTrialAvailable = false;
+      this.workerTrialTtlSec = 120;
       this.pilotTracks = [];
       this.normalSnapshot = null;
       this.offlineStore = new PilotOfflineStore();
       this._bannerEl = null;
       this._mediaRefreshTimer = null;
+      this._inFlightDownloads = new Set();
+      this._ticketRefreshPromises = new Map();
+      this._exitAbort = null;
+      this.trialMetrics = this.createEmptyMetrics();
+    }
+
+    createEmptyMetrics() {
+      return {
+        supabase: { controlBytes: 0, controlRequests: 0, mediaBytes: 0, mediaRequests: 0 },
+        worker: { audioBytes: 0, coverBytes: 0, downloadBytes: 0, requests: 0 },
+        renewals: 0,
+        errors: 0
+      };
+    }
+
+    recordMediaTraffic(provider, kind, bytes) {
+      const n = Math.max(0, Number(bytes) || 0);
+      if (provider === 'supabase') {
+        if (kind === 'control') { this.trialMetrics.supabase.controlRequests++; this.trialMetrics.supabase.controlBytes += n; }
+        else { this.trialMetrics.supabase.mediaRequests++; this.trialMetrics.supabase.mediaBytes += n; }
+      } else if (provider === 'worker') {
+        this.trialMetrics.worker.requests++;
+        if (kind === 'audio') this.trialMetrics.worker.audioBytes += n;
+        else if (kind === 'cover') this.trialMetrics.worker.coverBytes += n;
+        else if (kind === 'download') this.trialMetrics.worker.downloadBytes += n;
+      }
+    }
+
+    getTrialMetricsSummary() {
+      return JSON.parse(JSON.stringify(this.trialMetrics));
     }
 
     getBridgeUrl() {
@@ -131,10 +164,16 @@
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: payload ? JSON.stringify(payload) : '{}'
+        body: payload ? JSON.stringify(payload) : '{}',
+        signal: this._exitAbort ? this._exitAbort.signal : undefined
       });
+      let text = '';
       let data = null;
-      try { data = await res.json(); } catch (_) {
+      try {
+        text = await res.text();
+        this.recordMediaTraffic('supabase', 'control', text ? text.length : 0);
+        data = JSON.parse(text);
+      } catch (_) {
         throw Object.assign(new Error('Respuesta inválida del servidor del piloto.'), { status: res.status });
       }
       if (!res.ok || !data || data.ok !== true) {
@@ -152,7 +191,43 @@
     }
 
     isPilotTrack(track) {
-      return Boolean(track && (track.isPilot || String(track.id || '').startsWith('pilot_gdrive_')));
+      return Boolean(track && (track.isPilot || track.provider === 'cloudflare_worker_trial' || String(track.id || '').startsWith('pilot_gdrive_')));
+    }
+
+    isTicketExpiringSoon(track, marginMs = 15000) {
+      if (!track || track.mediaMode !== 'worker_trial') return false;
+      const expMs = track.ticketExpiresAt ? Date.parse(track.ticketExpiresAt) : NaN;
+      if (!Number.isFinite(expMs)) return false;
+      return (expMs - Date.now()) <= marginMs;
+    }
+
+    // Renew a track's Worker ticket proactively or once on error (cancelable on exit, ZERO Supabase fallback!)
+    async refreshWorkerTicketOnce(track, force = false) {
+      if (!track || track.mediaMode !== 'worker_trial' || !track.driveId) return null;
+      if (!force && !this.isTicketExpiringSoon(track)) return track;
+      if (this._ticketRefreshPromises.has(track.id)) {
+        return this._ticketRefreshPromises.get(track.id);
+      }
+      const p = (async () => {
+        try {
+          const refreshed = await this.callPilotBridge('pilot_refresh_ticket', { driveFileId: track.driveId });
+          if (this._exitAbort && this._exitAbort.signal.aborted) return null;
+          if (!refreshed || !refreshed.audioUrl) return null;
+          track.audioUrl = refreshed.audioUrl;
+          track.downloadUrl = refreshed.downloadUrl || refreshed.audioUrl;
+          if (refreshed.coverUrl) track.coverUrl = refreshed.coverUrl;
+          if (refreshed.mediaTokenExpiresAt) track.ticketExpiresAt = refreshed.mediaTokenExpiresAt;
+          this.trialMetrics.renewals++;
+          return track;
+        } catch (_) {
+          this.trialMetrics.errors++;
+          return null;
+        } finally {
+          this._ticketRefreshPromises.delete(track.id);
+        }
+      })();
+      this._ticketRefreshPromises.set(track.id, p);
+      return p;
     }
 
     async resolvePilotPlayableUrl(track) {
@@ -161,27 +236,82 @@
       const blobId = track.blobId || map[track.id] || `pilot_blob_${track.id}`;
       const localUrl = await this.offlineStore.getBlobUrl(blobId);
       if (localUrl) return localUrl;
+      if (track.mediaMode === 'worker_trial' && this.isTicketExpiringSoon(track)) {
+        const refreshed = await this.refreshWorkerTicketOnce(track, false);
+        if (!refreshed) return '';
+        return refreshed.audioUrl || '';
+      }
       return track.audioUrl || '';
     }
 
+    // Tracked fetch helper for Worker/pilot media (positive control capable, zero URL/token logging!)
+    async fetchPilotMediaTracked(url, fetchOpts = {}, kind = 'audio') {
+      const provider = (/\.workers\.dev(?:\/|$|\?)/i.test(String(url)) || fetchOpts._forceProvider === 'worker')
+        ? 'worker'
+        : 'supabase';
+      const cleanOpts = { ...fetchOpts };
+      delete cleanOpts._forceProvider;
+      const res = await fetch(url, cleanOpts);
+      const cl = parseInt((res.headers && res.headers.get && res.headers.get('content-length')) || '0', 10) || 0;
+      if (cl > 0) this.recordMediaTraffic(provider, kind, cl);
+      return res;
+    }
+
     async downloadPilotTrackOffline(track, options = {}) {
-      if (!this.isPilotTrack(track) || !track.audioUrl) {
+      const targetUrl = (track && (track.downloadUrl || track.audioUrl)) || '';
+      if (!this.isPilotTrack(track) || !targetUrl) {
         throw new Error('Pista del piloto no disponible para descarga.');
       }
-      const res = await fetch(track.audioUrl, { signal: options.signal });
-      if (!res.ok) throw new Error(`No se pudo descargar pista de prueba (HTTP ${res.status})`);
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('text/html') || ct.includes('application/json')) {
-        throw new Error('La fuente devolvió un error en lugar de audio.');
+      if (this._inFlightDownloads.has(track.id)) {
+        throw new Error('Esta pista ya se está descargando.');
       }
-      const blob = await res.blob();
-      if (!blob || blob.size < 1024) throw new Error('Audio de prueba incompleto.');
-      const blobId = `pilot_blob_${track.id}`;
-      await this.offlineStore.saveBlob(blobId, blob);
-      this.offlineStore.registerOffline(track.id, blobId);
-      track.blobId = blobId;
-      if (typeof options.onProgress === 'function') options.onProgress(100);
-      return blobId;
+      this._inFlightDownloads.add(track.id);
+      try {
+        // Check available device storage before downloading (never deletes existing downloads!)
+        const expectedMinBytes = Math.max(Number(track.fileSize || 0), 0);
+        if (expectedMinBytes > 0 && typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.estimate === 'function') {
+          try {
+            const est = await navigator.storage.estimate();
+            if (est.quota && est.usage !== undefined && est.quota - est.usage < expectedMinBytes + 5 * 1024 * 1024) {
+              throw new Error('Espacio insuficiente en el dispositivo para guardar esta pista.');
+            }
+          } catch (qErr) {
+            if (qErr && qErr.message && qErr.message.includes('Espacio insuficiente')) throw qErr;
+          }
+        }
+
+        let res = await fetch(targetUrl, { signal: options.signal });
+        // On 401 in Worker trial mode, attempt AT MOST ONE ticket refresh (NEVER fallback to Supabase!)
+        if (res.status === 401 && track.mediaMode === 'worker_trial') {
+          const refreshed = await this.refreshWorkerTicketOnce(track);
+          if (!refreshed) throw new Error('Permiso temporal caducado. Vuelve a abrir el piloto.');
+          res = await fetch(refreshed.downloadUrl || refreshed.audioUrl, { signal: options.signal });
+        }
+        if (res.status === 429 || res.status === 503) {
+          const ra = res.headers && res.headers.get('Retry-After');
+          throw new Error(`Límite temporal de descargas${ra ? ` (reintenta en ${ra} s)` : ''}.`);
+        }
+        if (!res.ok) throw new Error(`No se pudo descargar pista de prueba (HTTP ${res.status})`);
+        if (res.status === 206) throw new Error('Respuesta parcial incompleta (HTTP 206): descarga cancelada.');
+
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html') || ct.includes('application/json')) {
+          throw new Error('La fuente devolvió un error en lugar de audio.');
+        }
+        const expectedLen = parseInt(res.headers.get('content-length') || '0', 10) || 0;
+        const blob = await res.blob();
+        if (!blob || blob.size < 1024 || (expectedLen > 0 && blob.size < expectedLen)) {
+          throw new Error('Audio de prueba incompleto o interrumpido.');
+        }
+        const blobId = `pilot_blob_${track.id}`;
+        await this.offlineStore.saveBlob(blobId, blob);
+        this.offlineStore.registerOffline(track.id, blobId);
+        track.blobId = blobId;
+        if (typeof options.onProgress === 'function') options.onProgress(100);
+        return blobId;
+      } finally {
+        this._inFlightDownloads.delete(track.id);
+      }
     }
 
     // Mount single entry ONLY inside Administración → Sincronización e importación when server authorizes it
@@ -190,6 +320,8 @@
       try {
         const cap = await this.callPilotBridge('pilot_capability');
         if (!cap || !cap.enabled || !cap.authorized) return;
+        this.workerTrialAvailable = Boolean(cap.workerTrialAvailable);
+        this.workerTrialTtlSec = Number(cap.workerTrialTtlSec || 120);
 
         const existing = container.querySelector('#adm-pilot-entry-card');
         if (existing) existing.remove();
@@ -242,15 +374,28 @@
       this._bannerEl = null;
     }
 
-    async enterPilotView(app) {
+    async enterPilotView(app, options = {}) {
       const targetApp = app || window.spofyApp;
       if (!targetApp) return;
-      const res = await this.callPilotBridge('pilot_tracks');
+      const useWorkerTrial = Boolean(options.useWorkerTrial && this.workerTrialAvailable);
+      if (options.useWorkerTrial && !useWorkerTrial) {
+        targetApp.showToast('El ensayo Worker Free no está habilitado en el servidor.');
+        return;
+      }
+      this._exitAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this.trialMetrics = this.createEmptyMetrics();
+      const res = await this.callPilotBridge('pilot_tracks', useWorkerTrial ? { useWorkerTrial: true } : null);
+      // NEVER accept legacy pilot_bridge silently when the user explicitly requested Worker Free!
+      if (useWorkerTrial && res.mediaMode !== 'worker_trial') {
+        targetApp.showToast('El servidor no confirmó el modo Worker Free. Prueba cancelada.');
+        return;
+      }
       const tracks = Array.isArray(res.tracks) ? res.tracks : [];
       if (!tracks.length) {
         targetApp.showToast('Aún no hay pistas importadas en el piloto.');
         return;
       }
+      this.workerTrialActive = res.mediaMode === 'worker_trial';
 
       if (!this.isActive) {
         this.normalSnapshot = {
@@ -299,7 +444,13 @@
       if (!this.isActive) return;
       const app = window.spofyApp;
       this.isActive = false;
+      this.workerTrialActive = false;
       this.pilotTracks = [];
+      if (this._exitAbort) {
+        try { this._exitAbort.abort(); } catch (_) {}
+        this._exitAbort = null;
+      }
+      this._ticketRefreshPromises.clear();
       document.body.classList.remove('pilot-mode-active');
       this.removeFloatingBanner();
 
@@ -345,7 +496,8 @@
           <button type="button" class="pill" id="plt-btn-pause" style="width:100%; padding:9px; margin-bottom:8px; text-align:center; display:none;">Pausar piloto</button>
           <button type="button" class="pill" id="plt-btn-retry" style="width:100%; padding:9px; margin-bottom:8px; text-align:center; color:#FF9082; border-color:rgba(255,107,122,0.5); display:none;">Reintentar solo pistas fallidas</button>
           <button type="button" class="pill" id="plt-btn-open-view" style="width:100%; padding:10px; margin-bottom:8px; text-align:center; color:#C5F542; border-color:rgba(197,245,66,0.45); display:none;">Abrir vista temporal del piloto (Biblioteca y Reproductor)</button>
-          <button type="button" class="pill" id="plt-btn-exit-view" style="width:100%; padding:9px; margin-bottom:8px; text-align:center; color:#FF9082; display:${this.isActive ? 'block' : 'none'};">Salir del piloto</button>
+          <button type="button" class="pill" id="plt-btn-open-worker" style="width:100%; padding:10px; margin-bottom:8px; text-align:center; color:#57F2A7; border-color:rgba(87,242,167,0.45); display:${this.workerTrialAvailable ? 'block' : 'none'};">Abrir ensayo ahorro (Worker Free · 0 bytes audio Supabase)</button>
+          <button type="button" class="pill" id="plt-btn-exit-view" style="width:100%; padding:9px; margin-bottom:8px; text-align:center; color:#FF9082; display:${this.isActive ? 'block' : 'none'};">Salir del piloto / Volver al modo habitual</button>
           <button type="button" class="pill" id="plt-btn-cleanup" style="width:100%; padding:9px; margin-bottom:10px; text-align:center; color:#FF9082; border-color:rgba(255,107,122,0.35);">Limpiar datos privados del piloto</button>
           <p style="font-size:11.5px; color:#9ED1BC; line-height:1.4;">
             El piloto nunca escribe en tu catálogo habitual ni modifica archivos originales de Google Drive. Solo tu cuenta administrativa habilitada puede verlo.
@@ -605,7 +757,11 @@
             app.showToast(err.message || 'No se pudo reintentar las pistas fallidas.');
           }
         });
-        btnOpenView.addEventListener('click', () => this.enterPilotView(app));
+        btnOpenView.addEventListener('click', () => this.enterPilotView(app, { useWorkerTrial: false }));
+        const btnOpenWorker = body.querySelector('#plt-btn-open-worker');
+        if (btnOpenWorker) {
+          btnOpenWorker.addEventListener('click', () => this.enterPilotView(app, { useWorkerTrial: true }));
+        }
         btnExitView.addEventListener('click', async () => {
           await this.exitPilotView(false);
           btnExitView.style.display = 'none';

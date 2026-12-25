@@ -347,7 +347,7 @@
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             </button>
           `;
-          window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+          window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
           row.querySelector('.ba-card-track-left').addEventListener('click', () => {
             this.app.playFromList(tracks, idx, { contextLabel: card.title });
           });

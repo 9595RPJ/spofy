@@ -694,8 +694,63 @@ class SpofyApp {
     }
 
     if (playableUrl) {
+      // Record sanitized playback provenance (source only — NEVER stores raw URLs, tokens, or Drive IDs!)
+      const classifyPlaybackSource = (tr, resolved) => {
+        if (resolved && resolved.startsWith('blob:')) return 'local-idb';
+        if (tr && tr.isPreview) return 'preview';
+        const u = String(resolved || (tr && tr.audioUrl) || '');
+        if (tr && tr.provider === 'cloudflare_worker_trial') return 'cloudflare-worker-trial';
+        if (/\.workers\.dev(?:\/|$|\?)/i.test(u)) return 'cloudflare-worker-trial';
+        if (u.includes('/functions/v1/pilot-bridge')) return 'pilot-bridge';
+        if (u.includes('/functions/v1/drive-private-bridge')) return 'drive-private-bridge';
+        if (u.includes('/functions/v1/drive-bridge')) return 'drive-bridge';
+        if (u.includes('/storage/v1/object/')) return 'supabase-storage';
+        if (u.startsWith('idb://')) return 'local-idb';
+        return 'remoto';
+      };
+      const provSource = classifyPlaybackSource(track, playableUrl);
+      const recordProv = (evtName) => {
+        if (!Array.isArray(this._playbackProvenance)) this._playbackProvenance = [];
+        this._playbackProvenance.push({
+          trackTitle: String(track.title || 'Sin título').slice(0, 60),
+          source: provSource,
+          event: evtName,
+          isOfflineBlob: Boolean(playableUrl && playableUrl.startsWith('blob:')),
+          at: new Date().toISOString()
+        });
+        if (this._playbackProvenance.length > 10) this._playbackProvenance.shift();
+      };
+      recordProv('load');
+
       this.audio.pause();
       this.audio.src = playableUrl;
+      this.audio.addEventListener('playing', () => {
+        if (loadToken === this._loadToken) recordProv('playing');
+      }, { once: true });
+      if (track.mediaMode === 'worker_trial' && !String(playableUrl).startsWith('blob:') && window.spofyPilotMode) {
+        let retriedOnError = false;
+        this.audio.addEventListener('error', async () => {
+          if (loadToken !== this._loadToken || retriedOnError) return;
+          retriedOnError = true;
+          const wasPaused = this.audio.paused;
+          const savedPos = Number(this.audio.currentTime || 0);
+          const refreshed = await window.spofyPilotMode.refreshWorkerTicketOnce(track, true);
+          if (!refreshed || loadToken !== this._loadToken) {
+            this.showToast('El permiso temporal caducó o el modo ahorro no está disponible.');
+            return;
+          }
+          // Retry ONCE strictly on Worker URL (NEVER fallback to Supabase!) keeping position & pause state!
+          this.audio.src = refreshed.audioUrl;
+          this.audio.addEventListener('loadedmetadata', () => {
+            if (loadToken === this._loadToken && savedPos > 0) {
+              try { this.audio.currentTime = savedPos; } catch (_) {}
+            }
+          }, { once: true });
+          if (!wasPaused) {
+            this.audio.play().catch(() => {});
+          }
+        }, { once: true });
+      }
       const spd = this.playerUI ? this.playerUI.playbackSpeed : 1;
       this.audio.playbackRate = spd;
       if ('preservesPitch' in this.audio) this.audio.preservesPitch = true;
@@ -740,8 +795,12 @@ class SpofyApp {
 
     const miniCoverEl = document.getElementById('mini-cover');
     if (miniCoverEl && immediateCover) {
-      miniCoverEl.src = immediateCover;
-      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, immediateCover);
+      if (window.coverManager && typeof window.coverManager.applyCoverToImage === 'function') {
+        window.coverManager.applyCoverToImage(miniCoverEl, immediateCover, track);
+      } else {
+        miniCoverEl.src = immediateCover;
+        if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, immediateCover, track);
+      }
     }
 
     if (this.playerUI) {
@@ -760,9 +819,13 @@ class SpofyApp {
 
     if (loadToken !== this._loadToken) return;
 
-    if (miniCoverEl && coverUrl && miniCoverEl.src !== coverUrl) {
-      miniCoverEl.src = coverUrl;
-      if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, coverUrl);
+    if (miniCoverEl && coverUrl) {
+      if (window.coverManager && typeof window.coverManager.applyCoverToImage === 'function') {
+        window.coverManager.applyCoverToImage(miniCoverEl, coverUrl, track);
+      } else if (miniCoverEl.src !== coverUrl) {
+        miniCoverEl.src = coverUrl;
+        if (window.coverManager) window.coverManager.bindImageFallback(miniCoverEl, coverUrl, track);
+      }
     }
     if (this.playerUI) {
       this.playerUI.onTrackLoaded(track, coverUrl);

@@ -195,7 +195,7 @@
                 <button type="button" class="icon-btn btn-trash-t" title="Mover a papelera" style="color:#FF9082;">🗑</button>
               </div>
             `;
-            window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+            window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
 
             row.querySelector('.btn-edit-t').addEventListener('click', async () => {
               const newTitle = window.prompt('Título:', t.title);

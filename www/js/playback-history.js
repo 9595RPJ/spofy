@@ -34,6 +34,8 @@
     sanitizeUrl(url) {
       if (!url || typeof url !== 'string') return '';
       if (url.startsWith('blob:')) return '';
+      // Never persist temporary signed tokens, pilot media tickets, or Worker tickets in history!
+      if (/[?&](?:mt|t|token|signature|sig|expires)=/i.test(url) || /\.workers\.dev(?:\/|$|\?)/i.test(url)) return '';
       return url;
     }
 

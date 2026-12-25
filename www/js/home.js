@@ -152,14 +152,13 @@
       `;
 
       const img = div.querySelector('img');
-      window.coverManager.bindImageFallback(img, immediateUrl);
+      window.coverManager.bindImageFallback(img, immediateUrl, track);
 
       // Async resolve idb:// cover if needed
       if (track.coverUrl && track.coverUrl.startsWith('idb://')) {
         window.coverManager.resolveTrackCover(track).then((url) => {
           if (url && img) {
-            img.dataset.originalCover = url;
-            img.src = url;
+            window.coverManager.applyCoverToImage(img, url, track);
           }
         });
       }
@@ -334,7 +333,7 @@
         `;
 
         const img = row.querySelector('img');
-        window.coverManager.bindImageFallback(img, immediateCover);
+        window.coverManager.bindImageFallback(img, immediateCover, t);
 
         row.addEventListener('click', (e) => {
           if (e.target.closest('.btn-col-like') || e.target.closest('.btn-col-opt')) return;
@@ -529,7 +528,7 @@
           </div>
           <button type="button" class="icon-btn btn-del-hist" title="Quitar del historial" style="color:#FF6B7A;">✕</button>
         `;
-        window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
         row.addEventListener('click', (e) => {
           if (e.target.closest('.btn-del-hist')) return;
           this.app.playFromList(recent, idx, { resumeFromHistory: true, contextLabel: 'Sigue escuchando' });
@@ -585,7 +584,7 @@
           </div>
           ${isOnlyLocalCopy ? '' : '<button type="button" class="icon-btn btn-rm-dl" title="Eliminar descarga local" style="color:#FF6B7A;">✕</button>'}
         `;
-        window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
 
         row.addEventListener('click', (e) => {
           if (e.target.closest('.btn-rm-dl')) return;
@@ -650,7 +649,7 @@
           </div>
           <span style="color:var(--sp-lime-bright); font-size:13px;">▶</span>
         `;
-        window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+        window.coverManager.bindImageFallback(row.querySelector('img'), cover, t);
         row.addEventListener('click', () => {
           this.app.playFromList(tracks, idx, { contextLabel: title });
           modal.classList.remove('open');

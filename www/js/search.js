@@ -278,7 +278,7 @@
           </button>
         `;
 
-        window.coverManager.bindImageFallback(row.querySelector('img'), thumbSrc);
+        window.coverManager.bindImageFallback(row.querySelector('img'), thumbSrc, item.id ? { id: item.id } : null);
 
         row.querySelector('.p4-recent-left').addEventListener('click', () => {
           if (item.type === 'artist' && this.app.libraryController) {
@@ -438,7 +438,7 @@
         const aNorm = normalizeText(t.artist);
         if (aNorm.includes(normQ) || compactText(t.artist).includes(compactQ)) {
           if (!artistMap.has(t.artist)) {
-            artistMap.set(t.artist, { name: t.artist, coverUrl: window.coverManager.getImmediateCoverUrl(t), count: 0 });
+            artistMap.set(t.artist, { name: t.artist, repTrack: t, coverUrl: window.coverManager.getImmediateCoverUrl(t), count: 0 });
           }
           artistMap.get(t.artist).count++;
         }
@@ -451,7 +451,7 @@
         const key = `${normalizeText(t.album)}::${normalizeText(t.artist)}`;
         if (normalizeText(`${t.album} ${t.artist}`).includes(normQ)) {
           if (!albumMap.has(key)) {
-            albumMap.set(key, { name: t.album, artist: t.artist, coverUrl: window.coverManager.getImmediateCoverUrl(t), tracks: [] });
+            albumMap.set(key, { name: t.album, artist: t.artist, repTrack: t, coverUrl: window.coverManager.getImmediateCoverUrl(t), tracks: [] });
           }
           albumMap.get(key).tracks.push(t);
         }
@@ -584,14 +584,14 @@
           row.className = 'p4-recent-row';
           row.innerHTML = `
             <div class="p4-recent-left">
-              <img class="p4-recent-thumb is-artist" src="${this.esc(art.coverUrl)}" alt="${this.esc(art.name)}" />
+              <img class="p4-recent-thumb is-artist" src="${this.esc(window.coverManager.PLACEHOLDER_SVG)}" alt="${this.esc(art.name)}" />
               <div style="min-width:0;">
                 <div class="p4-recent-title">${this.esc(art.name)}</div>
                 <div class="p4-recent-sub">Artista · ${art.count} ${art.count === 1 ? 'canción' : 'canciones'}</div>
               </div>
             </div>
           `;
-          window.coverManager.bindImageFallback(row.querySelector('img'), art.coverUrl);
+          window.coverManager.applyCoverToImage(row.querySelector('img'), art.coverUrl, art.repTrack);
           row.addEventListener('click', () => {
             if (window.searchHistory) {
               window.searchHistory.add({ type: 'artist', label: art.name, subtitle: 'Artista', coverUrl: art.coverUrl });
@@ -615,14 +615,14 @@
           row.className = 'p4-recent-row';
           row.innerHTML = `
             <div class="p4-recent-left">
-              <img class="p4-recent-thumb" src="${this.esc(alb.coverUrl)}" alt="${this.esc(alb.name)}" />
+              <img class="p4-recent-thumb" src="${this.esc(window.coverManager.PLACEHOLDER_SVG)}" alt="${this.esc(alb.name)}" />
               <div style="min-width:0;">
                 <div class="p4-recent-title">${this.esc(alb.name)}</div>
                 <div class="p4-recent-sub">Álbum · ${this.esc(alb.artist)}</div>
               </div>
             </div>
           `;
-          window.coverManager.bindImageFallback(row.querySelector('img'), alb.coverUrl);
+          window.coverManager.applyCoverToImage(row.querySelector('img'), alb.coverUrl, alb.repTrack);
           row.addEventListener('click', () => {
             if (window.searchHistory) {
               window.searchHistory.add({ type: 'album', label: alb.name, subtitle: alb.artist, coverUrl: alb.coverUrl });
@@ -692,7 +692,7 @@
         </div>
       `;
 
-      window.coverManager.bindImageFallback(row.querySelector('img'), cover);
+      window.coverManager.bindImageFallback(row.querySelector('img'), cover, track);
 
       row.querySelector('.p4-track-left').addEventListener('click', () => {
         if (window.searchHistory) {

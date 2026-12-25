@@ -3,7 +3,7 @@
 // if any fetch fails), restrict cache cleanup strictly to UI shell caches (NEVER touching audio,
 // covers, or IndexedDB), and support verified user-controlled activation (`SKIP_WAITING` + `GET_SW_VERSION`).
 
-const CACHE_NAME = 'spofy-ui-shell-v15';
+const CACHE_NAME = 'spofy-ui-shell-v17';
 const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 const PRECACHE_URLS = [
   './',
@@ -93,16 +93,37 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const PRIVATE_QUERY_RE = /[?&](?:mt|t|token|signature|sig|expires)=/i;
+
+function isPrivateOrSensitiveRequest(req, url) {
+  if (!req || !url) return true;
+  if (req.headers && req.headers.has('Authorization')) return true;
+  if (url.pathname.includes('/functions/v1/')) return true;
+  if (/\.workers\.dev$/i.test(url.hostname || '')) return true;
+  if (PRIVATE_QUERY_RE.test(url.search || '')) return true;
+  return false;
+}
+
+function isPrivateOrNoStoreResponse(res) {
+  if (!res || !res.headers) return false;
+  if (res.status === 206) return true;
+  const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
+  return cc.includes('private') || cc.includes('no-store');
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  // NEVER intercept or cache private API/media requests, tokenized URLs, or cross-origin media
+  if (isPrivateOrSensitiveRequest(req, url)) return;
+
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req, { cache: 'no-store' })
         .then((networkRes) => {
-          if (networkRes && networkRes.status === 200) {
+          if (networkRes && networkRes.status === 200 && !isPrivateOrNoStoreResponse(networkRes)) {
             const clone = networkRes.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
           }
