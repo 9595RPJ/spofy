@@ -478,7 +478,8 @@ class StorageEngine {
       offset += pageSize;
     }
 
-    return allRows.map((r) => this.mapDbRowToTrack(r));
+    const rawMapped = allRows.map((r) => this.mapDbRowToTrack(r));
+    return window.spofyCatalogFilter ? window.spofyCatalogFilter.filterVisibleTracks(rawMapped) : rawMapped;
   }
 
   async callAdminDriveBridge(action, bodyPayload = null) {
@@ -686,7 +687,16 @@ class StorageEngine {
     }
 
     const { onProgress, signal } = options;
-    const res = await fetch(track.audioUrl, { signal });
+    let downloadUrl = track.audioUrl;
+    if (track.provider === 'spofy_private' && window.listenerAuth) {
+      downloadUrl = await window.listenerAuth.decoratePrivateMediaUrl(track, 'stream', false);
+      if (!downloadUrl) throw new Error('Ingresa tu código de escucha para descargar esta canción.');
+    }
+    let res = await fetch(downloadUrl, { signal });
+    if (res.status === 401 && track.provider === 'spofy_private' && window.listenerAuth) {
+      const freshUrl = await window.listenerAuth.decoratePrivateMediaUrl(track, 'stream', true);
+      if (freshUrl) res = await fetch(freshUrl, { signal });
+    }
     if (!res.ok) {
       throw new Error(`No se pudo descargar (HTTP ${res.status})`);
     }
@@ -776,6 +786,9 @@ class StorageEngine {
       const id = track.audioUrl.replace('idb://', '');
       const localUrl = await this.getBlobUrl(id);
       if (localUrl) return localUrl;
+    }
+    if (track.provider === 'spofy_private' && window.listenerAuth) {
+      return (await window.listenerAuth.decoratePrivateMediaUrl(track, 'stream', false)) || '';
     }
     return track.audioUrl;
   }

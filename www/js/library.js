@@ -320,7 +320,7 @@
         </div>
       `;
 
-      window.coverManager.bindImageFallback(row.querySelector('img'), cover, track);
+      window.coverManager.applyCoverToImage(row.querySelector('img'), cover, track);
 
       row.querySelector('.p4-track-left').addEventListener('click', () => {
         this.app.playFromList(listRef, idx, { contextLabel });

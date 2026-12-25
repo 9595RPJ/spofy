@@ -769,7 +769,7 @@
       const seen = new Map();
       this.app.tracks.forEach((t) => {
         if (!t.artist || seen.has(t.artist)) return;
-        seen.set(t.artist, window.coverManager.getImmediateCoverUrl(t));
+        seen.set(t.artist, { track: t, coverUrl: window.coverManager.getImmediateCoverUrl(t) });
       });
       const artists = Array.from(seen.entries()).slice(0, 10);
       if (!artists.length) {
@@ -778,14 +778,14 @@
       }
       wrap.innerHTML = '';
       const frag = document.createDocumentFragment();
-      artists.forEach(([name, coverUrl]) => {
+      artists.forEach(([name, entry]) => {
         const chip = document.createElement('div');
         chip.className = 'p4-artist-chip';
         chip.innerHTML = `
-          <div class="p4-artist-avatar"><img src="${this.esc(coverUrl)}" alt="${this.esc(name)}" /></div>
+          <div class="p4-artist-avatar"><img src="${this.esc(entry.coverUrl)}" alt="${this.esc(name)}" /></div>
           <div class="p4-artist-name">${this.esc(name)}</div>
         `;
-        window.coverManager.bindImageFallback(chip.querySelector('img'), coverUrl);
+        window.coverManager.applyCoverToImage(chip.querySelector('img'), entry.coverUrl, entry.track);
         chip.addEventListener('click', () => {
           if (this.app.libraryController) this.app.libraryController.openArtistDetail(name);
         });

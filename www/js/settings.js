@@ -6,8 +6,8 @@
 (function () {
   'use strict';
 
-  const APP_WEB_VERSION = '7.1.6.1-recuperacion.1';
-  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v18';
+  const APP_WEB_VERSION = '7.1.7-biblioteca.1';
+  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v19';
   const APK_BASE_VERSION = '1.0 (Capacitor 6)';
 
   function svgUri(svg) {
@@ -432,30 +432,25 @@
 
     // ==================== 9. CATALOG & APP OTA UPDATES ====================
     async runUserCatalogUpdate() {
-      this.app.showToast('Consultando catálogo publicado...');
-      const beforeIds = new Set(this.app.tracks.map((t) => t.id));
+      this.app.showToast('Consultando catálogo autorizado...');
       try {
-        // User-level catalog update reads published Supabase catalog (never scans full Google Drive!)
-        const remote = await window.storageEngine.fetchTracksFromSupabase();
-        if (!remote || !remote.length) {
-          this.app.showToast('Catálogo al día (0 cambios)');
+        const ok = await this.app.syncFromSupabaseOnStartup();
+        if (ok) {
+          await this.app.renderAll();
+          const cnt = (this.app._lastSyncResult && this.app._lastSyncResult.count) || this.app.tracks.length;
+          this.app.showToast(`Catálogo actualizado (${cnt} canciones)`);
           return;
         }
-        const userLiked = new Set(JSON.parse(localStorage.getItem('spofy_user_liked_ids') || '[]'));
-        const offlineMap = window.storageEngine.getOfflineMap();
-        let added = 0, updated = 0;
-        const byId = new Map(this.app.tracks.map((t) => [t.id, t]));
-        remote.forEach((rt) => {
-          rt.liked = userLiked.has(rt.id);
-          if (offlineMap[rt.id]) rt.blobId = offlineMap[rt.id];
-          if (!beforeIds.has(rt.id)) added++;
-          else updated++;
-          byId.set(rt.id, rt);
-        });
-        this.app.tracks = Array.from(byId.values());
-        this.app.saveLocalState();
-        await this.app.renderAll();
-        this.app.showToast(`Catálogo actualizado: ${added} nuevas, ${updated} actualizadas`);
+        const reason = this.app._lastSyncResult && this.app._lastSyncResult.reason;
+        if (reason === 'revoked' || reason === 'auth_required') {
+          this.app.showToast('Tu acceso requiere activar el código de escucha');
+        } else if (reason === 'offline') {
+          this.app.showToast('Sin conexión. Se conserva tu catálogo actual.');
+        } else if (reason === 'incomplete') {
+          this.app.showToast('Respuesta incompleta del servidor. Se conservó tu último catálogo válido.');
+        } else {
+          this.app.showToast('No se pudo actualizar el catálogo ahora. Tu música sigue intacta.');
+        }
       } catch (_) {
         this.app.showToast('Sin conexión para actualizar el catálogo ahora');
       }

@@ -35,7 +35,7 @@
       if (!url || typeof url !== 'string') return '';
       if (url.startsWith('blob:')) return '';
       // Never persist temporary signed tokens, pilot media tickets, or Worker tickets in history!
-      if (/[?&](?:mt|t|token|signature|sig|expires)=/i.test(url) || /\.workers\.dev(?:\/|$|\?)/i.test(url)) return '';
+      if (/[?&](?:lt|mt|t|token|signature|sig|expires)=/i.test(url) || /\.workers\.dev(?:\/|$|\?)/i.test(url)) return '';
       return url;
     }
 
@@ -116,6 +116,7 @@
       const byId = new Map((catalogTracks || []).map((t) => [t.id, t]));
       const result = [];
       for (const entry of this.entries) {
+        if (window.spofyCatalogFilter && window.spofyCatalogFilter.isLegacyBlockedId(entry.trackId)) continue;
         const live = byId.get(entry.trackId);
         if (live) {
           result.push({

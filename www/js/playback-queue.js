@@ -88,14 +88,18 @@
           const idbSaved = await window.storageEngine.loadQueueFromIndexedDB();
           if (idbSaved && Array.isArray(idbSaved.trackIds) && idbSaved.trackIds.length) {
             const byId = new Map(catalogTracks.map((t) => [t.id, t]));
-            const restored = idbSaved.trackIds.map((id) => byId.get(id)).filter(Boolean);
+            const restored = idbSaved.trackIds
+              .filter((id) => !(window.spofyCatalogFilter && window.spofyCatalogFilter.isLegacyBlockedId(id)))
+              .map((id) => byId.get(id))
+              .filter(Boolean);
             if (restored.length) {
               this.originalQueue = [...restored];
               this.activeQueue = [...restored];
               this.contextLabel = idbSaved.contextLabel || 'Sigue escuchando';
-              const idx = idbSaved.currentTrackId ? restored.findIndex((t) => t.id === idbSaved.currentTrackId) : 0;
+              const savedCurBlocked = Boolean(idbSaved.currentTrackId && window.spofyCatalogFilter && window.spofyCatalogFilter.isLegacyBlockedId(idbSaved.currentTrackId));
+              const idx = (!savedCurBlocked && idbSaved.currentTrackId) ? restored.findIndex((t) => t.id === idbSaved.currentTrackId) : -1;
               this.currentIndex = idx >= 0 ? idx : 0;
-              return true;
+              return idx >= 0;
             }
           }
         }
@@ -109,15 +113,19 @@
         if (!raw || !Array.isArray(catalogTracks) || !catalogTracks.length) return false;
         const saved = JSON.parse(raw);
         const byId = new Map(catalogTracks.map((t) => [t.id, t]));
-        const restored = (saved.trackIds || []).map((id) => byId.get(id)).filter(Boolean);
+        const restored = (saved.trackIds || [])
+          .filter((id) => !(window.spofyCatalogFilter && window.spofyCatalogFilter.isLegacyBlockedId(id)))
+          .map((id) => byId.get(id))
+          .filter(Boolean);
         if (!restored.length) return false;
 
         this.originalQueue = [...restored];
         this.activeQueue = [...restored];
         this.contextLabel = saved.contextLabel || 'Sigue escuchando';
-        const idx = saved.currentTrackId ? restored.findIndex((t) => t.id === saved.currentTrackId) : 0;
+        const savedCurBlocked = Boolean(saved.currentTrackId && window.spofyCatalogFilter && window.spofyCatalogFilter.isLegacyBlockedId(saved.currentTrackId));
+        const idx = (!savedCurBlocked && saved.currentTrackId) ? restored.findIndex((t) => t.id === saved.currentTrackId) : -1;
         this.currentIndex = idx >= 0 ? idx : 0;
-        return true;
+        return idx >= 0;
       } catch (_) {
         return false;
       }

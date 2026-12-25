@@ -3,7 +3,7 @@
 // if any fetch fails), restrict cache cleanup strictly to UI shell caches (NEVER touching audio,
 // covers, or IndexedDB), and support verified user-controlled activation (`SKIP_WAITING` + `GET_SW_VERSION`).
 
-const CACHE_NAME = 'spofy-ui-shell-v18';
+const CACHE_NAME = 'spofy-ui-shell-v19';
 const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 const PRECACHE_URLS = [
   './',
@@ -18,6 +18,8 @@ const PRECACHE_URLS = [
   './css/bulby-assistant.css',
   './css/settings.css',
   './js/metadata.js',
+  './js/catalog-filter.js',
+  './js/listener-auth.js',
   './js/storage.js',
   './js/cover-manager.js',
   './js/playback-history.js',
@@ -93,7 +95,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-const PRIVATE_QUERY_RE = /[?&](?:mt|t|token|signature|sig|expires)=/i;
+const PRIVATE_QUERY_RE = /[?&](?:lt|mt|t|token|signature|sig|expires)=/i;
 
 function isPrivateOrSensitiveRequest(req, url) {
   if (!req || !url) return true;

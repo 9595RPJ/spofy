@@ -111,6 +111,82 @@
       }
 
       this.refreshStats();
+      this.mountListeningCodeCard(screen);
+    }
+
+    mountListeningCodeCard(screen) {
+      if (!window.listenerAuth || !screen || !window.adminAuth.isOwner()) return;
+      if (screen.querySelector('#adm-listener-code-card')) return;
+      const anchor = screen.querySelector('#adm-row-admins');
+      if (!anchor || !anchor.parentNode) return;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.id = 'adm-listener-code-card';
+      card.className = anchor.className || 'set-row';
+      card.style.cssText = 'width:100%; display:flex; align-items:center; justify-content:space-between; margin:6px 0;';
+      card.innerHTML = '<span>Código de escucha (3–5 oyentes)</span><span style="color:#C5F542;font-weight:800;">Gestionar ›</span>';
+      card.addEventListener('click', () => this.openListeningCodePanel());
+      anchor.parentNode.insertBefore(card, anchor.nextSibling);
+    }
+
+    openListeningCodePanel() {
+      this.openSubpanel('Código de escucha', 'Acceso independiente de tu NIP administrativo (3–5 personas)', async (body) => {
+        body.innerHTML = `
+          <div class="diag-card">
+            <div class="diag-row"><span>Estado</span><b id="lc-status">Consultando...</b></div>
+            <div class="diag-row"><span>Versión del código</span><b id="lc-ver">-</b></div>
+            <div class="diag-row"><span>Dispositivos activos</span><b id="lc-sess">0</b></div>
+          </div>
+          <div id="lc-new-code-box" style="display:none; margin-bottom:10px;" class="diag-card">
+            <div style="font-size:12px; color:#C5F542; font-weight:800; margin-bottom:4px;">Nuevo código (guárdalo ahora, solo se muestra una vez):</div>
+            <div id="lc-new-code-val" style="font-size:20px; font-weight:900; letter-spacing:1.5px; color:#FFFBEF; user-select:all; margin-bottom:10px;"></div>
+            <button type="button" class="pill" id="lc-btn-return-activate" style="width:100%; padding:9px; color:#C5F542; border-color:rgba(197,245,66,0.45);">Volver a activar este dispositivo</button>
+          </div>
+          <button type="button" class="fav-play-btn" id="lc-btn-gen" style="width:100%; margin-bottom:8px;">Generar / cambiar código</button>
+          <button type="button" class="pill" id="lc-btn-rev" style="width:100%; padding:10px; color:#FF9082; border-color:rgba(255,107,122,0.45);">Revocar acceso a todos los oyentes</button>
+        `;
+        const refresh = async () => {
+          try {
+            const st = await window.listenerAuth.callAdminAction('admin_code_status');
+            body.querySelector('#lc-status').textContent = st.status?.is_enabled ? 'Activo' : 'Desactivado';
+            body.querySelector('#lc-ver').textContent = String(st.status?.code_version || 1);
+            body.querySelector('#lc-sess').textContent = String(st.activeSessions || 0);
+          } catch (err) {
+            body.querySelector('#lc-status').textContent = err.message || 'Sin conexión';
+          }
+        };
+        await refresh();
+        body.querySelector('#lc-btn-gen').addEventListener('click', async () => {
+          if (!window.confirm('¿Generar un nuevo código? Los dispositivos con el código anterior deberán ingresar el nuevo.')) return;
+          try {
+            const r = await window.listenerAuth.callAdminAction('admin_generate_code');
+            if (!r || r.ok !== true || !r.code) throw new Error('El servidor no confirmó el nuevo código.');
+            body.querySelector('#lc-new-code-box').style.display = 'block';
+            body.querySelector('#lc-new-code-val').textContent = r.code;
+            await refresh();
+          } catch (err) {
+            this.app.showToast(err.message || 'No se pudo generar el código.');
+          }
+        });
+        body.querySelector('#lc-btn-return-activate').addEventListener('click', () => {
+          this.close(false);
+          if (window.listenerAuth && typeof window.listenerAuth.returnToActivationAfterCode === 'function') {
+            window.listenerAuth.returnToActivationAfterCode();
+          }
+        });
+        body.querySelector('#lc-btn-rev').addEventListener('click', async () => {
+          if (!window.confirm('¿Desactivar el código de escucha y cerrar todas las sesiones de oyentes? Tu NIP administrativo no se afecta.')) return;
+          try {
+            const r = await window.listenerAuth.callAdminAction('admin_revoke_code');
+            if (!r || r.ok !== true || r.revoked !== true) throw new Error('El servidor no confirmó la revocación.');
+            body.querySelector('#lc-new-code-box').style.display = 'none';
+            await refresh();
+            this.app.showToast('Acceso de escucha revocado.');
+          } catch (err) {
+            this.app.showToast(err.message || 'No se pudo revocar.');
+          }
+        });
+      });
     }
 
     close(signOutToo = false) {
@@ -124,6 +200,9 @@
         }
         window.adminAuth.signOut('Saliste del modo editor');
         this.app.switchScreen('screen-home');
+      }
+      if (window.listenerAuth && typeof window.listenerAuth.restoreFromAdminIfNeeded === 'function') {
+        window.listenerAuth.restoreFromAdminIfNeeded();
       }
     }
 
@@ -1024,6 +1103,9 @@
           this.nipBuffer = '';
           this.updateNipDots();
           document.getElementById('admin-auth-modal').classList.remove('open');
+          if (window.listenerAuth && typeof window.listenerAuth.restoreFromAdminIfNeeded === 'function') {
+            window.listenerAuth.restoreFromAdminIfNeeded();
+          }
         });
       }
 

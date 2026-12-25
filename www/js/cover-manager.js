@@ -31,10 +31,11 @@
   const MAX_RESOLVED_CACHE = 1000;
 
   const SIGNED_URL_PATTERNS = [
-    /[?&](?:token|signature|sig|mt|t|expires|googleaccessid|x-amz-signature|x-goog-signature)=/i,
+    /[?&](?:token|signature|sig|lt|mt|t|expires|googleaccessid|x-amz-signature|x-goog-signature)=/i,
     /\/storage\/v1\/object\/sign\//i,
     /\/storage\/v1\/upload\/sign\//i,
     /\/functions\/v1\/pilot-bridge/i,
+    /\/functions\/v1\/listener-catalog/i,
     /\/functions\/v1\/drive-private-bridge/i,
     /\.workers\.dev(?:\/|$|\?)/i
   ];
@@ -127,7 +128,7 @@
     if (!url || typeof url !== 'string') return '';
     try {
       const u = new URL(url, typeof location !== 'undefined' ? location.href : 'https://local.invalid');
-      ['mt', 't', 'token', 'signature', 'sig', 'expires', '_r', 'googleaccessid', 'x-amz-signature', 'x-goog-signature'].forEach((k) => {
+      ['lt', 'mt', 't', 'token', 'signature', 'sig', 'expires', '_r', 'googleaccessid', 'x-amz-signature', 'x-goog-signature'].forEach((k) => {
         u.searchParams.delete(k);
       });
       return u.toString();
@@ -157,6 +158,26 @@
   function isSignedOrTokenizedUrl(url) {
     if (!url || typeof url !== 'string') return false;
     return SIGNED_URL_PATTERNS.some((re) => re.test(url));
+  }
+
+  function isPrivateListenerTrack(trackOrMeta, url) {
+    if (trackOrMeta && typeof trackOrMeta === 'object' && trackOrMeta.provider === 'spofy_private') {
+      return true;
+    }
+    return typeof url === 'string' && /\/functions\/v1\/listener-catalog/i.test(url);
+  }
+
+  function canFetchPrivateCover(trackOrMeta, url) {
+    if (!isPrivateListenerTrack(trackOrMeta, url)) return false;
+    if (trackOrMeta && typeof trackOrMeta === 'object' && trackOrMeta.hasEmbeddedCover === false) return false;
+    return Boolean(
+      trackOrMeta &&
+      typeof trackOrMeta === 'object' &&
+      (trackOrMeta.id || trackOrMeta.trackId) &&
+      typeof window !== 'undefined' &&
+      window.listenerAuth &&
+      typeof window.listenerAuth.decoratePrivateMediaUrl === 'function'
+    );
   }
 
   function isGenericFallbackUrl(url) {
@@ -631,7 +652,11 @@
     if (!track) return PLACEHOLDER_SVG;
 
     const isPilot = isPilotTrackOrUrl(track, track.coverUrl);
-    const raw = normalizeCoverUrl(track.coverUrl, track);
+    let raw = normalizeCoverUrl(track.coverUrl, track);
+    if (track.provider === 'spofy_private' && track.hasEmbeddedCover && window.listenerAuth && typeof window.listenerAuth.decoratePrivateMediaUrl === 'function') {
+      const decorated = await window.listenerAuth.decoratePrivateMediaUrl(track, 'cover', false);
+      if (decorated) raw = decorated;
+    }
     const cacheKey = makeCacheKey(track, raw);
 
     const cachedBlob = findVerifiedBlobForTrack(track.id, isPilot, track.coverVersion || 1, raw);
@@ -690,6 +715,11 @@
       return cachedBlob.blobUrl;
     }
 
+    // Private listener tracks MUST NEVER expose unauthenticated/expired links directly in <img src>
+    if (isPrivateListenerTrack(track, raw)) {
+      return PLACEHOLDER_SVG;
+    }
+
     const cacheKey = makeCacheKey(track, raw);
     if (cacheKey && !isSignedOrTokenizedUrl(raw) && resolvedCache.has(cacheKey)) {
       return resolvedCache.get(cacheKey);
@@ -725,15 +755,18 @@
     const url = typeof originalUrl === 'string' ? originalUrl.trim() : '';
     const { trackId, isPilot, coverVersion } = extractTrackMeta(trackOrMeta, url);
 
+    const isPrivateCover = isPrivateListenerTrack(trackOrMeta, url);
+    const privateFetchable = canFetchPrivateCover(trackOrMeta, url);
+    const cachedValid = findVerifiedBlobForTrack(trackId, isPilot, coverVersion, url);
+
     // Avoid aborting & restarting an identical in-flight fetch on the same <img> (e.g., loadTrack immediate -> resolveTrackCover)
     const existingBind = imgBindState.get(imgEl);
     if (
       existingBind &&
       existingBind.trackId === trackId &&
       existingBind.isPilot === isPilot &&
-      existingBind.originalUrl === url &&
-      existingBind.controller &&
-      !existingBind.controller.signal.aborted
+      (existingBind.originalUrl === url || (isPrivateCover && existingBind.isPrivateCover)) &&
+      existingBind.inFlight
     ) {
       return;
     }
@@ -749,6 +782,9 @@
       bindSeq,
       trackId,
       isPilot,
+      isPrivateCover,
+      inFlight: false,
+      privateRenewed: false,
       stableKey,
       originalUrl: url,
       retries: 0
@@ -757,7 +793,7 @@
 
     if (imgEl.dataset) {
       imgEl.dataset.retryCount = '0';
-      imgEl.dataset.originalCover = url;
+      imgEl.dataset.originalCover = isPrivateCover ? '' : url;
       imgEl.dataset.coverTrackId = trackId;
       imgEl.dataset.coverBindSeq = String(bindSeq);
     }
@@ -767,9 +803,8 @@
       return !cur || cur.bindSeq !== bindSeq;
     };
 
-    const cachedValid = findVerifiedBlobForTrack(trackId, isPilot, coverVersion, url);
-
     const fallbackToCacheOrPlaceholder = (status, reason, httpStatus = null) => {
+      state.inFlight = false;
       if (isStale()) return;
       const preserved = findVerifiedBlobForTrack(trackId, isPilot, coverVersion, url);
       if (status === 'temp_error' && preserved && preserved.blobUrl) {
@@ -790,13 +825,12 @@
       if (imgEl.src !== PLACEHOLDER_SVG) imgEl.src = PLACEHOLDER_SVG;
     };
 
-    if (!url || url === PLACEHOLDER_SVG) {
-      fallbackToCacheOrPlaceholder('missing', 'empty_or_placeholder_url');
-      return;
-    }
-
     // Fast path: stable cached verified blob (ZERO network re-fetch on re-render or token rotation!)
-    if (cachedValid && cachedValid.blobUrl && (url === cachedValid.blobUrl || stripTokenQuery(url) === stripTokenQuery(cachedValid.sourceUrl) || (trackId && cachedValid.stableKey === stableKey))) {
+    if (cachedValid && cachedValid.blobUrl && (
+      url === cachedValid.blobUrl ||
+      stripTokenQuery(url) === stripTokenQuery(cachedValid.sourceUrl) ||
+      (trackId && cachedValid.stableKey === stableKey)
+    )) {
       if (imgEl.src !== cachedValid.blobUrl) {
         imgEl.onload = null;
         imgEl.onerror = null;
@@ -810,7 +844,12 @@
       return;
     }
 
-    if (url.startsWith('blob:') || url.startsWith('data:')) {
+    if ((!url || url === PLACEHOLDER_SVG) && !privateFetchable) {
+      fallbackToCacheOrPlaceholder('missing', 'empty_or_placeholder_url');
+      return;
+    }
+
+    if ((url.startsWith('blob:') || url.startsWith('data:')) && !privateFetchable) {
       imgEl.onload = () => {
         if (isStale()) return;
         if (imgEl.naturalWidth > 0 && url !== PLACEHOLDER_SVG) {
@@ -829,27 +868,29 @@
       return;
     }
 
-    const canVerifyViaFetch = typeof fetch === 'function' && /^https?:\/\//i.test(url) &&
+    const canVerifyViaFetch = typeof fetch === 'function' && (privateFetchable || /^https?:\/\//i.test(url)) &&
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
 
     if (canVerifyViaFetch) {
       // NEVER assign unverified remote URL to <img src> before verification!
+      state.inFlight = true;
       imgEl.onload = null;
       imgEl.onerror = null;
       imgEl.src = (cachedValid && cachedValid.blobUrl) ? cachedValid.blobUrl : PLACEHOLDER_SVG;
 
-      const attemptVerifiedFetch = async (targetUrl) => {
-        if (isStale()) return;
+      const attemptVerifiedFetch = async (targetUrl, isRetryAfter401 = false) => {
+        if (isStale()) { state.inFlight = false; return; }
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         state.controller = ctrl;
 
         const res = await verifyCoverUrl(targetUrl, { id: trackId, isPilot, coverVersion }, {
           signal: ctrl ? ctrl.signal : undefined,
-          dedupe: state.retries === 0
+          dedupe: state.retries === 0 && !isRetryAfter401
         });
-        if (isStale() || res.aborted) return;
+        if (isStale() || res.aborted) { state.inFlight = false; return; }
 
         if (res.ok && res.blob) {
+          state.inFlight = false;
           // Reuse existing verified blob URL if another consumer already cached the exact same stable key!
           const already = stableKey ? getVerifiedBlob(stableKey) : null;
           let blobUrl;
@@ -864,7 +905,7 @@
             if (stableKey) {
               putVerifiedBlob(stableKey, {
                 blobUrl,
-                sourceUrl: url,
+                sourceUrl: stripTokenQuery(targetUrl),
                 stableKey,
                 bytesLen: res.bytesLen || res.blob.size || 0,
                 width: res.width || 0,
@@ -896,12 +937,27 @@
           return;
         }
 
+        // Centralized single HTTP 401 token renewal & retry for private listener covers!
+        if (res.httpStatus === 401 && privateFetchable && !state.privateRenewed) {
+          state.privateRenewed = true;
+          try {
+            const renewedUrl = await window.listenerAuth.decoratePrivateMediaUrl(trackOrMeta, 'cover', true);
+            if (isStale()) { state.inFlight = false; return; }
+            if (renewedUrl && renewedUrl !== targetUrl) {
+              await attemptVerifiedFetch(renewedUrl, true);
+              return;
+            }
+          } catch (_) {}
+          fallbackToCacheOrPlaceholder('expired', 'private_cover_renewal_failed', 401);
+          return;
+        }
+
         if (res.status === 'placeholder' || res.status === 'missing' || res.status === 'expired') {
           fallbackToCacheOrPlaceholder(res.status, res.reason, res.httpStatus);
           return;
         }
 
-        if (isSignedOrTokenizedUrl(url)) {
+        if (isSignedOrTokenizedUrl(targetUrl)) {
           const isTransient = Boolean(res.networkError || res.httpStatus === 429 || (res.httpStatus >= 500 && res.httpStatus < 600));
           const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
           fallbackToCacheOrPlaceholder((offline || isTransient) ? 'temp_error' : 'expired', res.reason, res.httpStatus);
@@ -914,11 +970,11 @@
           state.retries += 1;
           if (imgEl.dataset) imgEl.dataset.retryCount = String(state.retries);
           recordTrackState(trackId, isPilot, 'temp_error', { reason: 'retrying_transient_cover_load', httpStatus: res.httpStatus });
-          const sep = url.includes('?') ? '&' : '?';
+          const sep = targetUrl.includes('?') ? '&' : '?';
           state.timerId = setTimeout(() => {
             state.timerId = null;
-            if (isStale()) return;
-            attemptVerifiedFetch(`${url}${sep}_r=${Date.now()}`);
+            if (isStale()) { state.inFlight = false; return; }
+            attemptVerifiedFetch(`${targetUrl}${sep}_r=${Date.now()}`);
           }, 450);
           return;
         }
@@ -926,7 +982,21 @@
         fallbackToCacheOrPlaceholder(res.status || 'temp_error', res.reason, res.httpStatus);
       };
 
-      attemptVerifiedFetch(url);
+      if (privateFetchable) {
+        (async () => {
+          // Obtain fresh `?lt=` BEFORE fetching so expired tokens never hit the cover endpoint!
+          const freshUrl = await window.listenerAuth.decoratePrivateMediaUrl(trackOrMeta, 'cover', false);
+          if (isStale()) { state.inFlight = false; return; }
+          if (!freshUrl) {
+            const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+            fallbackToCacheOrPlaceholder(offline ? 'temp_error' : 'expired', offline ? 'offline_private_cover' : 'private_session_required', offline ? 0 : 401);
+            return;
+          }
+          await attemptVerifiedFetch(freshUrl, false);
+        })();
+      } else {
+        attemptVerifiedFetch(url, false);
+      }
       return;
     }
 
@@ -986,28 +1056,29 @@
     if (!imgEl) return;
     const url = (typeof targetUrl === 'string' && targetUrl.trim()) ? targetUrl.trim() : '';
     const { trackId, isPilot } = extractTrackMeta(trackOrMeta, url);
+    const isPrivateCover = isPrivateListenerTrack(trackOrMeta, url);
+    const privateFetchable = canFetchPrivateCover(trackOrMeta, url);
     const existingBind = imgBindState.get(imgEl);
     if (
       existingBind &&
       existingBind.trackId === trackId &&
       existingBind.isPilot === isPilot &&
-      existingBind.originalUrl === url &&
-      existingBind.controller &&
-      !existingBind.controller.signal.aborted
+      (existingBind.originalUrl === url || (isPrivateCover && existingBind.isPrivateCover)) &&
+      existingBind.inFlight
     ) {
       return;
     }
     cancelPendingRetry(imgEl);
-    if (!url || url === PLACEHOLDER_SVG) {
+    if ((!url || url === PLACEHOLDER_SVG) && !privateFetchable) {
       imgEl.onload = null;
       imgEl.onerror = null;
       imgEl.src = PLACEHOLDER_SVG;
       bindImageFallback(imgEl, '', trackOrMeta);
       return;
     }
-    const canVerifyViaFetch = typeof fetch === 'function' && /^https?:\/\//i.test(url) &&
+    const canVerifyViaFetch = typeof fetch === 'function' && (privateFetchable || /^https?:\/\//i.test(url)) &&
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
-    if (!canVerifyViaFetch && imgEl.src !== url) {
+    if (!canVerifyViaFetch && !isPrivateCover && imgEl.src !== url) {
       imgEl.onload = null;
       imgEl.onerror = null;
       imgEl.src = url;
