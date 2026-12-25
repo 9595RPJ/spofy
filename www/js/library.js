@@ -416,10 +416,11 @@
         `;
         const imgEl = card.querySelector('img');
         observerEntries.set(imgEl, { coverUrl: alb.coverUrl, repTrack: alb.repTrack, requested: false });
-        if (observer) {
-          observer.observe(imgEl);
-        } else if (idx < 8) {
+        if (idx < 8) {
+          // Ensure first 8 visible album cards always start loading even if WebView delays IntersectionObserver
           loadCardCover(imgEl);
+        } else if (observer) {
+          observer.observe(imgEl);
         }
         card.addEventListener('click', () => this.openAlbumDetail(alb));
         frag.appendChild(card);

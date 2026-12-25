@@ -639,7 +639,8 @@
       return cachedBlob.blobUrl;
     }
 
-    if (cacheKey && resolvedCache.has(cacheKey)) {
+    const isTokenized = isSignedOrTokenizedUrl(raw);
+    if (cacheKey && !isTokenized && resolvedCache.has(cacheKey)) {
       return resolvedCache.get(cacheKey);
     }
 
@@ -672,7 +673,10 @@
       return PLACEHOLDER_SVG;
     }
 
-    if (cacheKey) setBoundedMap(resolvedCache, cacheKey, raw, MAX_RESOLVED_CACHE);
+    // NEVER cache signed/tokenized URLs (e.g., pilot mt=old) under a token-independent key!
+    if (cacheKey && !isTokenized) {
+      setBoundedMap(resolvedCache, cacheKey, raw, MAX_RESOLVED_CACHE);
+    }
     return raw;
   }
 
@@ -687,7 +691,7 @@
     }
 
     const cacheKey = makeCacheKey(track, raw);
-    if (cacheKey && resolvedCache.has(cacheKey)) {
+    if (cacheKey && !isSignedOrTokenizedUrl(raw) && resolvedCache.has(cacheKey)) {
       return resolvedCache.get(cacheKey);
     }
     if (!raw) {
@@ -718,11 +722,25 @@
 
   function bindImageFallback(imgEl, originalUrl, trackOrMeta) {
     if (!imgEl) return;
+    const url = typeof originalUrl === 'string' ? originalUrl.trim() : '';
+    const { trackId, isPilot, coverVersion } = extractTrackMeta(trackOrMeta, url);
+
+    // Avoid aborting & restarting an identical in-flight fetch on the same <img> (e.g., loadTrack immediate -> resolveTrackCover)
+    const existingBind = imgBindState.get(imgEl);
+    if (
+      existingBind &&
+      existingBind.trackId === trackId &&
+      existingBind.isPilot === isPilot &&
+      existingBind.originalUrl === url &&
+      existingBind.controller &&
+      !existingBind.controller.signal.aborted
+    ) {
+      return;
+    }
+
     cancelPendingRetry(imgEl);
 
     const bindSeq = ++globalBindSeq;
-    const url = typeof originalUrl === 'string' ? originalUrl.trim() : '';
-    const { trackId, isPilot, coverVersion } = extractTrackMeta(trackOrMeta, url);
     const stableKey = makeStableBlobKey(trackId, isPilot, coverVersion, url);
 
     const state = {
@@ -966,8 +984,20 @@
 
   function applyCoverToImage(imgEl, targetUrl, trackOrMeta) {
     if (!imgEl) return;
-    cancelPendingRetry(imgEl);
     const url = (typeof targetUrl === 'string' && targetUrl.trim()) ? targetUrl.trim() : '';
+    const { trackId, isPilot } = extractTrackMeta(trackOrMeta, url);
+    const existingBind = imgBindState.get(imgEl);
+    if (
+      existingBind &&
+      existingBind.trackId === trackId &&
+      existingBind.isPilot === isPilot &&
+      existingBind.originalUrl === url &&
+      existingBind.controller &&
+      !existingBind.controller.signal.aborted
+    ) {
+      return;
+    }
+    cancelPendingRetry(imgEl);
     if (!url || url === PLACEHOLDER_SVG) {
       imgEl.onload = null;
       imgEl.onerror = null;

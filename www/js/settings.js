@@ -6,8 +6,8 @@
 (function () {
   'use strict';
 
-  const APP_WEB_VERSION = '7.1.6-consumo.1';
-  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v17';
+  const APP_WEB_VERSION = '7.1.6.1-recuperacion.1';
+  const EXPECTED_SW_CACHE = 'spofy-ui-shell-v18';
   const APK_BASE_VERSION = '1.0 (Capacitor 6)';
 
   function svgUri(svg) {

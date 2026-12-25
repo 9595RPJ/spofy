@@ -3,7 +3,7 @@
 // if any fetch fails), restrict cache cleanup strictly to UI shell caches (NEVER touching audio,
 // covers, or IndexedDB), and support verified user-controlled activation (`SKIP_WAITING` + `GET_SW_VERSION`).
 
-const CACHE_NAME = 'spofy-ui-shell-v17';
+const CACHE_NAME = 'spofy-ui-shell-v18';
 const UI_SHELL_CACHE_PATTERN = /^spofy-(ota-cache|ui-shell)-v\d+$/;
 const PRECACHE_URLS = [
   './',
